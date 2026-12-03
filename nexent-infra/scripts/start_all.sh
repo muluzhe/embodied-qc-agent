@@ -62,7 +62,7 @@ done
 echo ""
 if [ "$FAIL" = 0 ]; then
   echo "ALL SERVICES UP"
-  echo "  Nexent UI:      http://localhost:3000  (admin@opshub.cn / OpsAgent@2026)"
+  echo "  Nexent UI:      http://localhost:3000  (admin@opshub.cn / 123456)"
   echo "  ops-platform:   http://localhost:8001  (agent entry: /agent-assistant)"
   echo "  MCP endpoint:   http://localhost:8765/mcp"
 else

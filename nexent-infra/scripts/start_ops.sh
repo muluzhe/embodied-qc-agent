@@ -8,7 +8,7 @@ mkdir -p "$BASE/logs/ops"
 
 source "$OPS/.venv/bin/activate"
 export LANG=C.UTF-8 LC_ALL=C.UTF-8
-export PLATFORM_INITIAL_ADMIN_PASSWORD="${PLATFORM_INITIAL_ADMIN_PASSWORD:-OpsPlatform@2026}"
+export PLATFORM_INITIAL_ADMIN_PASSWORD="${PLATFORM_INITIAL_ADMIN_PASSWORD:-123456}"
 export PLATFORM_WORKSPACE="$OPS/workspace"
 # 本体演化闭环（confirm_proposal 写操作）双重授权
 export PLATFORM_ALLOW_MUTATING=1

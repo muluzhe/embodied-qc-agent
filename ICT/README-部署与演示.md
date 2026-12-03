@@ -34,7 +34,9 @@ bash /home/ma-user/work/nexent-infra/scripts/start_all.sh
 输出 12 项服务健康检查（PG/ES/Redis/MinIO/Nexent×6/ops×2），全部 `[OK]` 即就绪。
 单组件启停：同目录下 `start_infra.sh` / `start_backend.sh` / `start_frontend.sh` / `start_ops.sh` / `stop_backend.sh`。
 
-**登录**：Nexent 前端 http://localhost:3000 → `admin@opshub.cn / OpsAgent@2026`
+**登录**（密码统一为 `123456`）：
+- Nexent 前端 http://localhost:3000 → `admin@opshub.cn / 123456`
+- ops-platform 运维平台 http://localhost:8001 → `admin / 123456`（含质检可视化大屏 `/qc-visualizer`）
 
 ## 三、智能体与资源（已配置完毕）
 
