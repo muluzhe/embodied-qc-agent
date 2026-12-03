@@ -5143,6 +5143,16 @@ async def qc_demo_page():
     return JSONResponse({"error": "demo.html not found"}, status_code=404)
 
 
+@app.get("/demo-offline.html")
+async def qc_demo_offline_page():
+    """离线快照版演示页：数据内嵌、零依赖，可下载后双击打开（任何环境可用）。"""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "demo-offline.html")
+    if os.path.isfile(path):
+        return FileResponse(path, headers={"Cache-Control": "no-cache",
+                                           "Content-Disposition": 'inline; filename="qc-demo-offline.html"'})
+    return JSONResponse({"error": "demo-offline.html not found"}, status_code=404)
+
+
 @app.get("/{full_path:path}")
 async def spa_fallback(full_path: str, request: Request):
     if full_path.startswith("api/") or full_path.startswith("ws/"):

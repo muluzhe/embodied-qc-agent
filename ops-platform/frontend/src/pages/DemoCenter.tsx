@@ -1,6 +1,6 @@
 import React from 'react';
 import { Button, Card, Col, Row, Space, Tag, Typography } from 'antd';
-import { ExportOutlined, PlayCircleOutlined, RobotOutlined, LineChartOutlined, AuditOutlined } from '@ant-design/icons';
+import { ExportOutlined, PlayCircleOutlined, RobotOutlined, LineChartOutlined, AuditOutlined, DownloadOutlined } from '@ant-design/icons';
 
 const { Title, Text, Paragraph } = Typography;
 
@@ -12,6 +12,13 @@ const { Title, Text, Paragraph } = Typography;
  */
 const DemoCenter: React.FC = () => {
   const openDemo = () => window.open('/demo.html', '_blank');
+  const openOffline = () => window.open('/demo-offline.html', '_blank');
+  const downloadOffline = () => {
+    const a = document.createElement('a');
+    a.href = '/demo-offline.html';
+    a.download = '质检智能体演示-离线版.html';
+    document.body.appendChild(a); a.click(); a.remove();
+  };
 
   return (
     <div style={{ padding: 4, maxWidth: 1100 }}>
@@ -59,11 +66,20 @@ const DemoCenter: React.FC = () => {
             独立演示页按流水线组织：智能体质检 → 发现异常 → 评审会议 → 人工决策 → 规则生效 → 重判验收。
             点击节点切换每一步的证据，上一步/下一步顺序演示。
           </Paragraph>
-          <Button type="primary" size="large" icon={<PlayCircleOutlined />} onClick={openDemo}>
-            打开独立演示页<ExportOutlined />
-          </Button>
+          <Space size={10} wrap>
+            <Button type="primary" size="large" icon={<PlayCircleOutlined />} onClick={openDemo}>
+              打开独立演示页<ExportOutlined />
+            </Button>
+            <Button size="large" icon={<DownloadOutlined />} onClick={openOffline}>
+              离线快照版（任何环境可看）
+            </Button>
+            <Button size="large" type="text" icon={<DownloadOutlined />} onClick={downloadOffline}>
+              下载离线版
+            </Button>
+          </Space>
           <Text type="secondary" style={{ fontSize: 12 }}>
-            演示页地址：{window.location.origin}/demo.html（需 Nexent 前端 :3000 与 ops-platform :8001 已启动）
+            在线版：{window.location.origin}/demo.html（需 Nexent :3000 与 ops-platform :8001 已启动）·
+            离线版：{window.location.origin}/demo-offline.html（数据内嵌，双击即用，无需任何服务）
           </Text>
         </Space>
       </Card>
