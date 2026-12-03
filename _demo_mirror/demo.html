@@ -229,8 +229,8 @@ function renderFound() {
       <span style="color:#faad14">- - 反光阈值 0.50</span>
     </div>
     <div class="charts">
-      <div class="chart-box">${chartSVG(EP11, e11, 'EP-011 抽屉取物', '反光 3.0–4.7s · 最低 0.319 · 非关键段')}</div>`;
-      <div class="chart-box">${chartSVG(EP13, e13, 'EP-013 抓取方块入箱', '反光 9.0–10.5s · 最低 0.282 · 关键段')}</div>`;
+      <div class="chart-box">${chartSVG(EP11, e11, 'EP-011 抽屉取物', '反光 3.0–4.7s · 最低 0.319 · 非关键段')}</div>
+      <div class="chart-box">${chartSVG(EP13, e13, 'EP-013 抓取方块入箱', '反光 9.0–10.5s · 最低 0.282 · 关键段')}</div>
     </div>`;
 }
 
@@ -271,7 +271,8 @@ function renderReview() {
           <span class="tag ${m.stance === '支持' ? 'green' : 'blue'}">${m.stance}</span></div>
         <ul>${m.key_points.slice(0, 2).map(k => `<li>${k}</li>`).join('')}</ul>
         <div class="risk">⚠ ${m.risk}</div>
-      </div>`).join('')}</div>`;
+      </div>`).join('')}
+    </div>
     <div class="diverge">分歧点：阈值 0.50 是否偏严（建议试运行一个月）· 是否给采集端过渡期 · 历史样本全量复检还是只标记 —— 由质检主管裁决。</div>`;
 }
 
