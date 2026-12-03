@@ -1,0 +1,33 @@
+{
+  "note": "复检记录：新条款生效后对证据episode的实际重判（与决议验收断言比对）。EP-012 尚未复检。",
+  "records": [
+    {
+      "record_id": "RC-20261203-001",
+      "episode_id": "EP-20261201-011",
+      "original_verdict": "合格",
+      "original_clause": "3.1/3.2/3.3/3.4（V1.0）",
+      "revision_id": "REV-2026-001",
+      "new_verdict": "需补采",
+      "disposition": "局部补采反光段（3.0-4.7s）并更换哑光工装（依据4.3.2）",
+      "basis": "条款3.5：反光段最低跟踪质量0.319<0.50；反光段位于接近段（非关键），不触发4.3.1",
+      "checked_at": "2026-12-02T23:41:00+08:00",
+      "checked_by": "示教数据质检决策助手（智能体重判）",
+      "run_id": "agent3-rejudge-ep011",
+      "matches_acceptance": true
+    },
+    {
+      "record_id": "RC-20261203-002",
+      "episode_id": "EP-20261201-013",
+      "original_verdict": "合格",
+      "original_clause": "3.1/3.2/3.3/3.4（V1.0）",
+      "revision_id": "REV-2026-001",
+      "new_verdict": "不合格",
+      "disposition": "整条重采（依据4.3.1关键段保护）",
+      "basis": "条款3.5：反光段最低跟踪质量0.282<0.50；反光段位于抓取段（关键），触发4.3.1升级",
+      "checked_at": "2026-12-02T23:47:00+08:00",
+      "checked_by": "示教数据质检决策助手（智能体重判）",
+      "run_id": "agent3-rejudge-ep013",
+      "matches_acceptance": true
+    }
+  ]
+}

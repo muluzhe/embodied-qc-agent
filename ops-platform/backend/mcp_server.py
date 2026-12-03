@@ -702,132 +702,20 @@ async def log_tail(lines: int = 50, log_file: str = "api.log") -> str:
 # 指标重算口径与数据生成管道（embodied-qc/scripts/gen_dataset.py）完全一致，
 # 保证"摘要字段"与"从原始流重算"互相印证，形成可追溯证据链。
 
-_QC_DATA_ROOT = os.environ.get("EMBODIED_QC_DATA", "/home/ma-user/work/embodied-qc/data")
-_QC_EPISODE_PREFIX = "EP-20261201-"
-_QC_THRESHOLDS = {
-    "jerk_max": 0.60,          # 条款3.1 平均归一化jerk上限
-    "peak_vel_max": 120.0,     # 条款3.1 峰值速度上限 °/s
-    "avg_q_min": 0.80,         # 条款3.3 跟踪质量均值下限
-    "max_occl_s": 2.0,         # 条款3.3 最长连续遮挡上限 s
-    "reflect_q_min": 0.50,     # 条款3.5(提案) 反光段质量下限
-    "occl_frame_q": 0.50,      # 重建遮挡帧的判定阈值（q<该值且非反光帧）
-}
-
-
-def _qc_norm_episode_id(episode_id: str) -> str:
-    """容错归一化：011 / EP-011 / EP-20261201-011 → EP-20261201-011。"""
-    eid = (episode_id or "").strip()
-    if not eid:
-        return ""
-    if eid.startswith(_QC_EPISODE_PREFIX):
-        return eid
-    digits = eid.replace("EP-", "").replace("ep-", "").strip()
-    if digits.isdigit():
-        return f"{_QC_EPISODE_PREFIX}{int(digits):03d}"
-    return eid
-
-
-def _qc_load_episode(episode_id: str) -> dict:
-    eid = _qc_norm_episode_id(episode_id)
-    path = os.path.join(_QC_DATA_ROOT, "episodes", f"{eid}.json")
-    if not eid or not os.path.isfile(path):
-        available = sorted(
-            f[:-5] for f in os.listdir(os.path.join(_QC_DATA_ROOT, "episodes"))
-            if f.endswith(".json")
-        ) if os.path.isdir(os.path.join(_QC_DATA_ROOT, "episodes")) else []
-        raise FileNotFoundError(
-            f"episode 不存在: '{episode_id}'（归一化后 '{eid}'）。可用: {', '.join(available)}"
-        )
-    with open(path, encoding="utf-8") as f:
-        return json.load(f)
-
-
-def _qc_recompute_motion(ep: dict) -> dict:
-    """从原始轨迹流 trajectory_deg 重算运动指标（口径同 gen_dataset.compute_motion_metrics）。"""
-    import numpy as np
-    traj = np.asarray(ep["trajectory_deg"], dtype=float)   # [frames, joints] 单位: 度
-    hz = float(ep.get("sample_hz", 10))
-    dt = 1.0 / hz
-    vel = np.gradient(traj, dt, axis=0)
-    acc = np.gradient(vel, dt, axis=0)
-    jerk = np.gradient(acc, dt, axis=0)
-    avg_jerk = round(float(np.abs(jerk).mean() / 1000.0), 3)
-    peak_vel = round(float(np.abs(vel).max()), 1)
-    limit = float(ep.get("joint_limits_deg", 150.0))
-    ts = np.arange(len(traj)) * dt
-    violations = []
-    over = np.abs(traj) > limit
-    for j in range(traj.shape[1]):
-        idx = np.where(over[:, j])[0]
-        if len(idx):
-            violations.append({
-                "joint": j,
-                "t_s": round(float(ts[idx[0]]), 2),
-                "angle_deg": round(float(traj[idx[0], j]), 1),
-                "limit_deg": limit,
-            })
-    return {"avg_jerk": avg_jerk, "peak_velocity_deg_s": peak_vel,
-            "joint_limit_violations": violations}
-
-
-def _qc_recompute_vision(ep: dict) -> dict:
-    """从逐帧跟踪质量流重算视觉指标（口径同 gen_dataset.vision_metrics）。
-
-    遮挡帧重建规则：q < 0.5 且非反光帧（数据管道中遮挡段质量被压至 0.18~0.33，
-    正常帧 clip 下限 0.5，反光帧由 reflect_flags 显式标记）。
-    """
-    import numpy as np
-    hz = float(ep.get("sample_hz", 10))
-    dt = 1.0 / hz
-    q = np.asarray(ep["tracking_quality"], dtype=float)
-    f_refl = np.asarray(ep.get("reflect_flags", [0] * len(q)), dtype=int)
-    ts = np.arange(len(q)) * dt
-    f_occl = ((q < _QC_THRESHOLDS["occl_frame_q"]) & (f_refl == 0)).astype(int)
-
-    def contiguous(flag_arr):
-        segs, start = [], None
-        for i, f in enumerate(flag_arr):
-            if f and start is None:
-                start = i
-            elif not f and start is not None:
-                segs.append((round(float(ts[start]), 2), round(float(ts[i - 1]), 2)))
-                start = None
-        if start is not None:
-            segs.append((round(float(ts[start]), 2), round(float(ts[-1]), 2)))
-        return segs
-
-    occl_segs = contiguous(f_occl)
-    refl_segs = contiguous(f_refl)
-    max_occl = round(max((b - a for a, b in occl_segs), default=0.0), 2)
-
-    critical_segs = [(s["t_start"], s["t_end"], s["name"], s["critical"])
-                     for s in ep.get("segments", [])]
-    refl_details = []
-    for a, b in refl_segs:
-        overlapping = [f"{name}({'关键' if crit else '非关键'})"
-                       for t0, t1, name, crit in critical_segs
-                       if not (b < t0 or a > t1)]
-        in_critical = any(crit for t0, t1, name, crit in critical_segs
-                          if not (b < t0 or a > t1))
-        refl_details.append({
-            "t_start": a, "t_end": b,
-            "min_quality": round(float(q[(ts >= a) & (ts <= b)].min()), 3),
-            "overlapping_task_segments": overlapping,
-            "in_critical_segment": in_critical,
-        })
-    return {
-        "avg_tracking_quality": round(float(q.mean()), 3),
-        "min_tracking_quality": round(float(q.min()), 3),
-        "occlusion_segments": [{"t_start": a, "t_end": b} for a, b in occl_segs],
-        "max_continuous_occlusion_s": max_occl,
-        "reflection_segments": refl_details,
-        "frames": int(len(q)),
-    }
-
-
-def _qc_task_complete(ep: dict) -> bool:
-    tr = ep.get("task_result", {})
-    return bool(tr.get("grasp_success")) and bool(tr.get("place_success"))
+# 质检核心逻辑（加载/重算/判定/Memo/台账）统一收敛到 tools/qc_core.py，
+# 与 api.py 可视化只读 API 共享同一实现，保证口径一致。
+from tools.qc_core import (  # noqa: E402
+    QC_DATA_ROOT as _QC_DATA_ROOT,
+    QC_THRESHOLDS as _QC_THRESHOLDS,
+    norm_episode_id as _qc_norm_episode_id,
+    load_episode as _qc_load_episode,
+    recompute_motion as _qc_recompute_motion,
+    recompute_vision as _qc_recompute_vision,
+    task_complete as _qc_task_complete,
+    build_review_memos as _qc_build_review_memos,
+    collect_evidence as _qc_collect_evidence,
+    compute_verdict as _qc_compute_verdict,
+)
 
 
 @mcp.tool
@@ -1065,80 +953,17 @@ async def collect_review_memos(proposal_id: str) -> str:
                               ensure_ascii=False)
 
         # 收集证据 episode 的数据事实（确定性控制面：Memo 基于实测数据，非 LLM 生成）
-        evidences = []
-        for eid in prop.get("evidence_episodes", []):
-            try:
-                ep = _qc_load_episode(eid)
-                v = _qc_recompute_vision(ep)
-                refl = v["reflection_segments"]
-                evidences.append({
-                    "episode_id": ep["episode_id"],
-                    "avg_tracking_quality": v["avg_tracking_quality"],
-                    "reflection_segments": refl,
-                    "task_complete": _qc_task_complete(ep),
-                })
-            except FileNotFoundError:
-                continue
+        evidences = _qc_collect_evidence(prop)
         if not evidences:
             return json.dumps({"ok": False, "error": "证据episode数据不可用，无法评审"}, ensure_ascii=False)
 
-        affected = [e["episode_id"] for e in evidences]
-        critical_hits = [e["episode_id"] for e in evidences if any(r["in_critical_segment"] for r in e["reflection_segments"])]
-        worst_q = min((r["min_quality"] for e in evidences for r in e["reflection_segments"]), default=None)
-
         # 三角色独立 Memo（规则化生成，各角色视角不同、互不可见）
-        memos = [
-            {
-                "role": "数据质量工程师",
-                "stance": "支持",
-                "key_points": [
-                    f"{len(affected)}条证据episode呈现同一模式：全程均值合格（≥{_QC_THRESHOLDS['avg_q_min']}）"
-                    f"但反光段最低跟踪质量仅{worst_q}（阈值提案{_QC_THRESHOLDS['reflect_q_min']}）",
-                    "现行条款3.3只看均值与遮挡，对该模式完全漏检，存在系统性质量风险",
-                ],
-                "evidence_basis": "已验证（episode级实测数据重算）",
-                "risk": "不采纳则反光缺陷数据持续入库，污染训练集",
-                "acceptance_suggestion": "新条款生效后，对历史episode执行一次全量复检",
-                "reversal_condition": "若反光段质量骤降由采集设备偶发故障引起（非场景固有），应先修设备再评估",
-            },
-            {
-                "role": "算法工程师（数据消费方）",
-                "stance": "有条件支持",
-                "key_points": [
-                    "反光段视觉流污染会直接传导至模仿学习的观测编码，抓取位姿估计在反光场景下偏差增大",
-                    f"其中{len(critical_hits)}条证据的反光段落在抓取/放置关键段，关键段数据缺陷对策略成功率影响最大",
-                    "建议新条款与关键段保护（4.3）联动：关键段反光整条重采，非关键段局部补采",
-                ],
-                "evidence_basis": "已验证（关键段重叠检测）+ 假设（对策略成功率的影响幅度需消融实验确认）",
-                "risk": "阈值0.50偏严可能造成补采率上升、采集产能下降",
-                "acceptance_suggestion": "先按0.50执行一个月，统计补采率与训练收益后再校准",
-                "reversal_condition": "若消融实验证明反光段数据对策略训练无显著负面影响，可放宽阈值或撤销条款",
-            },
-            {
-                "role": "采集组长（数据生产方）",
-                "stance": "有条件支持",
-                "key_points": [
-                    "反光根因是3号工位灯光直射金属工件（值班交接记录已有反馈），换哑光工装可从源头消除",
-                    "局部补采成本可控（单条episode反光段约1.7s，重采该段约10分钟）",
-                    "建议给采集端一周过渡期：先整改工位灯光，过渡期内按新条款判定",
-                ],
-                "evidence_basis": "已验证（值班交接记录）",
-                "risk": "立即生效会追溯判定历史合格数据，采集组当期合格率指标受影响",
-                "acceptance_suggestion": "新条款对生效日之后的采集立即生效，历史数据只标记不复检",
-                "reversal_condition": "若工位整改后反光模式消失，条款保留但预计触发率趋零",
-            },
-        ]
+        review = _qc_build_review_memos(prop, evidences)
         return json.dumps({
             "ok": True,
             "proposal_id": proposal_id,
             "meeting_type": "proposal_review",
-            "protocol": "各角色独立评审（互不可见），由质检主管综合分歧后决策",
-            "evidence_facts": {
-                "affected_episodes": affected,
-                "critical_segment_hits": critical_hits,
-                "worst_reflection_quality": worst_q,
-            },
-            "memos": memos,
+            **review,
             "note": "分歧地图由智能体汇总后呈报质检主管；最终决策必须由人工通过 confirm_proposal 执行",
         }, ensure_ascii=False, indent=1)
     except Exception as e:
@@ -1178,6 +1003,7 @@ async def confirm_proposal(proposal_id: str, decision: str, reviewer: str, comme
         if comment:
             prop["review_comment"] = comment
         added = None
+        revision = None
         if decision == "confirmed":
             added = {
                 "id": prop.get("suggested_id"),
@@ -1191,6 +1017,22 @@ async def confirm_proposal(proposal_id: str, decision: str, reviewer: str, comme
                 added = None
             else:
                 onto["defect_types"].append(added)
+                # 修订标识（Revision 一等对象）：每次生效绑定唯一修订号 + 批准回执，
+                # 供复检记录与演进详情页追溯"判定依据的规则版本"。
+                revision = {
+                    "revision_id": f"REV-{now[:4]}-{len(onto.get('revisions', [])) + 1:03d}",
+                    "proposal_id": proposal_id,
+                    "added_defect_id": added["id"],
+                    "clause": added.get("clause"),
+                    "spec_version": "V2.0",
+                    "receipt": {
+                        "reviewer": prop["reviewed_by"],
+                        "reviewed_at": now,
+                        "comment": prop.get("review_comment", ""),
+                    },
+                    "effective_at": now,
+                }
+                onto.setdefault("revisions", []).append(revision)
         onto["updated_at"] = now
         with open(path, "w", encoding="utf-8") as f:
             json.dump(onto, f, ensure_ascii=False, indent=2)
@@ -1212,6 +1054,7 @@ async def confirm_proposal(proposal_id: str, decision: str, reviewer: str, comme
             "reviewed_by": prop["reviewed_by"],
             "reviewed_at": now,
             "added_defect_type": added,
+            "revision": revision,
             "defect_types_count": len(onto["defect_types"]),
             "ontology_version": onto.get("version"),
             "updated_at": onto["updated_at"],

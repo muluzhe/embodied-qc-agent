@@ -5021,6 +5021,119 @@ async def qc_episode(eid: str):
     }
 
 
+# ==================== 本体演进详情 API（只读案例回放，供 EvolutionDetail 页） ====================
+
+from tools import qc_core  # noqa: E402
+
+
+@app.get("/api/qc/evolution")
+async def qc_evolution(proposal_id: str = "PROP-2026-001"):
+    """一次规则演进的完整证据链：触发→提案→评审→决议→重判验收。
+
+    数据来源（每个字段可追溯）：
+    - proposal: ontology.json 当前态（pending=待审 / confirmed=已生效）
+    - evolved:  ontology.evolved.json 演化后快照（含修订标识 revisions + 批准回执）
+    - memos:    三角色评审意见（qc_core 从证据 episode 实测数据确定性回放）
+    - evidence: 证据样本汇总（均值/反光段最低值/重叠任务段，从完整数据重算）
+    - verdicts: 旧判定（质检台账 qc_records.xlsx）/ 新规则预期（V2 判定引擎重算）/
+                实际重判（recheck_records.json，无记录=待复检）
+    - control:  变更边界对照样本（未命中反光条件，新旧规则判定一致）
+    """
+    onto = _qc_read("ontology.json") or {}
+    evolved_onto = _qc_read("ontology.evolved.json") or {}
+    prop = next((p for p in onto.get("proposals", [])
+                 if p.get("proposal_id") == proposal_id), None)
+    evolved_prop = next((p for p in evolved_onto.get("proposals", [])
+                         if p.get("proposal_id") == proposal_id), None)
+    if prop is None and evolved_prop is None:
+        return JSONResponse({"error": f"proposal not found: {proposal_id}"}, status_code=404)
+    prop = prop or evolved_prop
+
+    # 三角色评审 Memo 只读回放（基于证据 episode 实测，与 MCP 工具同一实现）
+    evidences = qc_core.collect_evidence(prop)
+    review = qc_core.build_review_memos(prop, evidences) if evidences else {}
+
+    # 证据样本：旧判定（台账）+ 新规则预期（V2 引擎重算）+ 实际重判（复检记录）
+    ledger = {r.get("Episode"): r for r in qc_core.load_qc_ledger()}
+    rechecks = {r.get("episode_id"): r for r in qc_core.load_recheck_records()}
+    evidence = []
+    for ev in evidences:
+        eid = ev["episode_id"]
+        ep = qc_core.load_episode(eid)
+        v1 = qc_core.compute_verdict(ep, evolved=False)
+        v2 = qc_core.compute_verdict(ep, evolved=True)
+        rec = rechecks.get(eid)
+        led = ledger.get(eid, {})
+        evidence.append({
+            "episode_id": eid,
+            "task_type": ep.get("task_type"),
+            "avg_tracking_quality": ev["avg_tracking_quality"],
+            "reflection_segments": [
+                {"t_start": r["t_start"], "t_end": r["t_end"], "min_quality": r["min_quality"],
+                 "overlapping_task_segments": r["overlapping_task_segments"],
+                 "in_critical_segment": r["in_critical_segment"]}
+                for r in ev["reflection_segments"]
+            ],
+            "task_complete": ev["task_complete"],
+            "old_verdict": led.get("判定", "（台账无记录）"),
+            "old_clause": led.get("依据条款", ""),
+            "v2_expected": v2,           # 决议预期：V2 引擎从原始流重算
+            "recheck": rec,              # 实际重判：None = 待复检
+        })
+
+    # 变更边界对照：第一条无反光且 V1/V2 判定一致的样本
+    control = None
+    eps_dir = os.path.join(_QC_DATA, "episodes")
+    for fn in sorted(os.listdir(eps_dir)) if os.path.isdir(eps_dir) else []:
+        if not fn.endswith(".json") or fn.startswith("EP-20261201-01"):
+            continue  # 跳过证据样本自身
+        ep = _qc_read(f"episodes/{fn}")
+        if not ep:
+            continue
+        v = qc_core.recompute_vision(ep)
+        if v["reflection_segments"]:
+            continue
+        v1 = qc_core.compute_verdict(ep, evolved=False)
+        v2 = qc_core.compute_verdict(ep, evolved=True)
+        if v1["verdict"] == v2["verdict"]:
+            control = {
+                "episode_id": ep["episode_id"], "task_type": ep.get("task_type"),
+                "v1_verdict": v1["verdict"], "v2_verdict": v2["verdict"],
+                "note": "未命中反光条件，新旧规则判定一致（变更边界）",
+            }
+            break
+
+    return {
+        "proposal_id": proposal_id,
+        "proposal": prop,                                  # 当前态（待审/已生效）
+        "evolved": {                                       # 演化后快照（回放叙事主体）
+            "proposal": evolved_prop,
+            "revisions": evolved_onto.get("revisions", []),
+            "defect_types": evolved_onto.get("defect_types", []),
+            "version": evolved_onto.get("version"),
+        },
+        "memos": review.get("memos", []),
+        "evidence_facts": review.get("evidence_facts", {}),
+        "protocol": review.get("protocol", ""),
+        "evidence": evidence,
+        "control": control,
+        "clauses": {
+            "v1": {"id": "3.3", "text": "全程手部跟踪质量均值 ≥ 0.80，且单次连续遮挡时长 ≤ 2.0 秒",
+                   "coverage": "只看均值与连续遮挡，反光段骤降但均值达标时漏检"},
+            "v2": {"id": "3.5", "text": "反光标记段内手部跟踪质量 < 0.50 视为「反光跟踪丢失」，单独计",
+                   "coverage": "与4.3关键段保护联动：关键段反光整条重采，非关键段局部补采"},
+        },
+        "acceptance": {
+            "assertions": [
+                "条款3.5生效后，证据episode重判结果应发生变化（合格→需补采/不合格）",
+                "反光段落在关键段的证据episode应判【不合格】（依据规范4.3整条重采）",
+                "反光段仅在非关键段的证据episode应判【需补采】（局部补采）",
+            ],
+            "verification": "重判上述episode并比对判定结果与断言预期",
+        },
+    }
+
+
 @app.get("/{full_path:path}")
 async def spa_fallback(full_path: str, request: Request):
     if full_path.startswith("api/") or full_path.startswith("ws/"):

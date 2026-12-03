@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Card, Col, Row, Statistic, Select, Tag, Typography, Space, Table } from 'antd';
+import { Button, Card, Col, Row, Statistic, Select, Tag, Typography, Space, Table } from 'antd';
+import { RightOutlined } from '@ant-design/icons';
+import { useNavigate } from 'react-router-dom';
 import client from '../api/client';
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RTooltip, Legend,
@@ -33,6 +35,7 @@ interface EpisodeDetail {
 }
 
 const QCVisualizer: React.FC = () => {
+  const navigate = useNavigate();
   const [overview, setOverview] = useState<{ ontology?: Ontology; episodes?: EpisodeSummary[]; stats?: any }>({});
   const [eid, setEid] = useState<string>('EP-20261201-011');
   const [detail, setDetail] = useState<EpisodeDetail | null>(null);
@@ -69,6 +72,25 @@ const QCVisualizer: React.FC = () => {
       <Text type="secondary">
         可进化缺陷本体 · 多模态episode数据 · 决策链证据（数据源：embodied-qc，智能体：Nexent 示教数据质检决策助手）
       </Text>
+
+      {/* 规则演进入口卡：只呈现最近一次变化，一次点击直达证据链 */}
+      {(proposals.length > 0) && (
+        <Card size="small" style={{ marginTop: 12 }}
+          title={<Space><Tag color="purple">质检决策与规则演进</Tag>
+            <Text type="secondary" style={{ fontSize: 12, fontWeight: 'normal' }}>最近一次规则变化</Text></Space>}
+          extra={<Button size="small" type="primary" ghost onClick={() => navigate('/evolution-detail')}>
+            查看演进详情 <RightOutlined /></Button>}>
+          <Space size={16} wrap>
+            <Text strong>{proposals[0].name}（{proposals[0].suggested_id} / 条款{proposals[0].suggested_clause}）</Text>
+            <Tag color={proposals[0].status === 'confirmed' ? 'green' : 'orange'}>
+              {proposals[0].status === 'confirmed' ? '已生效' : '待质检主管确认'}
+            </Tag>
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              3 条示教中发现反光片段跟踪质量骤降；新增条款区分局部补采与整条重采
+            </Text>
+          </Space>
+        </Card>
+      )}
 
       {/* 统计卡片 */}
       <Row gutter={12} style={{ marginTop: 12 }}>

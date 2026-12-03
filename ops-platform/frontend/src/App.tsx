@@ -41,6 +41,7 @@ import {
   FilePdfOutlined,
   ApiOutlined,
   RobotOutlined,
+  AuditOutlined,
 } from '@ant-design/icons';
 import Monitor from './pages/Monitor';
 import Operator from './pages/Operator';
@@ -73,6 +74,7 @@ import ComputeManage from './pages/ComputeManage';
 import AnnotatePK from './pages/AnnotatePK';
 import AgentAssistant from './pages/AgentAssistant';
 import QCVisualizer from './pages/QCVisualizer';
+import EvolutionDetail from './pages/EvolutionDetail';
 import { isAuthenticated, logout, isAdmin, getLevel, getDisplayName } from './api/auth';
 import { DeviceProvider } from './device/DeviceContext';
 
@@ -139,6 +141,7 @@ const sections: SectionConfig[] = [
       { key: 'annotate-pk', title: '标注PK台', description: '人机标注对比', icon: <ThunderboltOutlined />, path: '/annotate-pk' },
       { key: 'agent', title: '智能运维助手', description: '可进化决策智能体（Nexent）', icon: <RobotOutlined />, path: '/agent-assistant' },
       { key: 'qc-visual', title: '质检可视化大屏', description: '本体图谱·多模态数据·判定对比', icon: <RobotOutlined />, path: '/qc-visualizer' },
+      { key: 'evolution', title: '规则演进详情', description: '触发·提案·决议·重判证据链', icon: <AuditOutlined />, path: '/evolution-detail' },
     ],
   },
   {
@@ -399,6 +402,7 @@ const AppShell: React.FC<AppShellProps> = ({ isDark, toggleTheme }) => {
               <Route path="/monitor" element={<PageWrapper><Monitor /></PageWrapper>} />
               <Route path="/agent-assistant" element={<PageWrapper><AgentAssistant /></PageWrapper>} />
               <Route path="/qc-visualizer" element={<PageWrapper><QCVisualizer /></PageWrapper>} />
+              <Route path="/evolution-detail" element={<PageWrapper><EvolutionDetail /></PageWrapper>} />
               <Route path="/" element={<Navigate to="/panel/func" replace />} />
               <Route path="/operator" element={<PageWrapper><Operator /></PageWrapper>} />
               <Route path="/yolo" element={<PageWrapper><YoloDemo /></PageWrapper>} />
