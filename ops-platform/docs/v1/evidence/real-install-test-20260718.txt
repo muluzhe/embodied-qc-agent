@@ -1,0 +1,47 @@
+MetaX Ops Agent - Real C500 Installation/Test Evidence
+======================================================
+
+capture_source=user-provided terminal output from Gitee.AI MetaX C500 instance
+capture_date=2026-07-18
+repository=https://www.gitlink.org.cn/muluzhe/metax-gpu-ops-agent.git
+environment=MetaX C500 64GB, Python 3.10.10, MACA 3.0.0.8
+container_identifier=redacted
+
+Verified results
+----------------
+- Git clone completed: 175 objects, 35.86 MiB.
+- Editable package wheel built successfully:
+  metax_gpu_agent-0.1.0-py3-none-any.whl
+- Wheel SHA-256 reported by pip:
+  4bab1a5ddc408054b5580bd85221bc2d165367246c9b395cb8a67f7550d30f88
+- Project and development dependencies installed.
+- Test command: python -m pytest tests -q
+- Test result: 8 passed in 2.42s.
+
+Open validation item
+--------------------
+The virtual environment was created with --system-site-packages. Installation
+therefore reported conflicts with packages preinstalled in the vendor image:
+
+- xformers requires setuptools==69.5.1, but venv installed setuptools 83.0.0.
+- tokenizers/transformers require huggingface-hub<1.0, but venv installed 1.24.0.
+
+These packages are not used by MetaX Ops Agent and all project tests passed.
+For clean-environment evidence, repeat installation in an isolated venv without
+--system-site-packages, then run pip check, pytest and ruff.
+
+Clean isolated environment verification
+---------------------------------------
+capture_source=user-provided terminal output from the same real C500 instance
+virtual_environment=.venv-clean (no --system-site-packages)
+
+- Project and development dependencies installed successfully.
+- pip check: No broken requirements found.
+- pytest: 8 passed in 0.65s.
+- ruff check: All checks passed.
+
+Conclusion
+----------
+P0-01 dependency and clean-install verification passed on the real MetaX C500
+environment. The earlier package conflicts were caused only by inheriting the
+vendor image's system packages and are absent in the isolated virtual environment.

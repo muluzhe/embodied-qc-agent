@@ -1,0 +1,16 @@
+{
+  "phase": "7",
+  "title": "基础设施与交付",
+  "completed_items": [
+    "服务端认证 (HTTPBearer + CORS)",
+    "示例文件 (coco8.yaml, vision_mcp_client.json)",
+    "CI/CD (.github/workflows/ci.yml, e2e.yml)",
+    "Docker 部署 (Dockerfile, docker-compose.yml)",
+    "证据 manifest"
+  ],
+  "test_count": 1101,
+  "test_status": "passed",
+  "mcp_tools": 15,
+  "web_pages": 9,
+  "created_at": "2026-07-29T00:00:00Z"
+}

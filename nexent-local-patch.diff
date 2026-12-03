@@ -1,0 +1,89 @@
+diff --git a/backend/contracts/constants/constants.py b/backend/contracts/constants/constants.py
+index 53f4660..41c4e72 100644
+--- a/backend/contracts/constants/constants.py
++++ b/backend/contracts/constants/constants.py
+@@ -302,7 +302,9 @@ NORTHBOUND_PATH_PREFIX = '/nb'
+ # Host Configuration Constants
+ LOCALHOST_IP = '127.0.0.1'
+ LOCALHOST_NAME = 'localhost'
+-DOCKER_INTERNAL_HOST = 'host.docker.internal'
++# Overridable for source (non-Docker) deployments: set DOCKER_INTERNAL_HOST=localhost
++# so the localhost->docker-host rewrite becomes a no-op.
++DOCKER_INTERNAL_HOST = os.getenv('DOCKER_INTERNAL_HOST', 'host.docker.internal')
+ 
+ # Skill
+ ASSET_OWNER_SKILL_VIEW_DENIED = {'content': '您无权限查看'}
+diff --git a/backend/runtime/model/probe.py b/backend/runtime/model/probe.py
+index 2ec1bac..b81543f 100644
+--- a/backend/runtime/model/probe.py
++++ b/backend/runtime/model/probe.py
+@@ -80,7 +80,7 @@ async def _embedding_dimension_check(
+     timeout_seconds: Optional[float] = None,
+     extra_params: Optional[dict] = None,
+ ):
+-    effective_timeout = timeout_seconds if timeout_seconds else 5.0
++    effective_timeout = timeout_seconds if timeout_seconds else 30.0
+ 
+     if model_type == "embedding":
+         adapter_config = {
+diff --git a/sdk/nexent/core/gateway/modality/embedding/embedding_adapter.py b/sdk/nexent/core/gateway/modality/embedding/embedding_adapter.py
+index 0c16ae7..4961b8c 100644
+--- a/sdk/nexent/core/gateway/modality/embedding/embedding_adapter.py
++++ b/sdk/nexent/core/gateway/modality/embedding/embedding_adapter.py
+@@ -107,7 +107,9 @@ class EmbeddingAdapter(MultimodalAdapter, HttpTransportMixin):
+             timeout=context.timeout_seconds if context.timeout_seconds is not None else 30.0,
+         )
+         self._session = requests.Session()
+-        self._session.trust_env = False
++        # Honor proxy environment variables: some deployment hosts (e.g. cloud
++        # notebooks) can only reach external model APIs through an HTTP proxy.
++        self._session.trust_env = True
+         self._headers = {
+             "Content-Type": "application/json",
+             "Authorization": f"Bearer {self._api_key}",
+@@ -195,7 +197,9 @@ class EmbeddingAdapter(MultimodalAdapter, HttpTransportMixin):
+     async def health_check(self) -> bool:
+         """Check API connectivity via a quick dimension check."""
+         try:
+-            await self.dimension_check(timeout=5.0)
++            # 5s is too tight for some hosted embedding APIs (e.g. ModelArts);
++            # use 30s to avoid false negatives on slower providers.
++            await self.dimension_check(timeout=30.0)
+             return True
+         except Exception:
+             return False
+diff --git a/sdk/nexent/core/gateway/modality/embedding/openai.py b/sdk/nexent/core/gateway/modality/embedding/openai.py
+index b8ea49b..da8379b 100644
+--- a/sdk/nexent/core/gateway/modality/embedding/openai.py
++++ b/sdk/nexent/core/gateway/modality/embedding/openai.py
+@@ -96,7 +96,7 @@ class OpenAICompatibleEmbeddingAdapter(EmbeddingAdapter):
+                 observation.dispatch()
+             try:
+                 async with asyncio.timeout(timeout):
+-                    async with httpx.AsyncClient(verify=self._ssl_verify, trust_env=False, timeout=timeout) as client:
++                    async with httpx.AsyncClient(verify=self._ssl_verify, trust_env=True, timeout=timeout) as client:
+                         response = await client.post(self._base_url, headers=self._headers, json=body)
+                         response.raise_for_status()
+                         try:
+diff --git a/sdk/nexent/core/model_service/http_sender.py b/sdk/nexent/core/model_service/http_sender.py
+index 20ebfd5..4073a8f 100644
+--- a/sdk/nexent/core/model_service/http_sender.py
++++ b/sdk/nexent/core/model_service/http_sender.py
+@@ -130,7 +130,7 @@ class HttpRequestSender:
+     def _response(self, request: PreparedHttpRequest, scope: RunCancellationScope | None):
+         _check_cancelled(scope)
+         headers = self._headers(request)
+-        client = httpx.Client(verify=request.ssl_verify, timeout=request.timeout_seconds, trust_env=False)
++        client = httpx.Client(verify=request.ssl_verify, timeout=request.timeout_seconds, trust_env=True)
+         lock = threading.Lock()
+         closed = False
+         aborted = False
+@@ -220,7 +220,7 @@ class HttpRequestSender:
+         try:
+             _check_cancelled(scope)
+             async with httpx.AsyncClient(
+-                verify=request.ssl_verify, timeout=request.timeout_seconds, trust_env=False
++                verify=request.ssl_verify, timeout=request.timeout_seconds, trust_env=True
+             ) as client:
+                 _check_cancelled(scope)
+                 if request.on_dispatch is not None:

@@ -1,0 +1,55 @@
+MetaX Ops Agent - Issue #7 Real C500 Verification Evidence
+==========================================================
+
+capture_source=user-provided terminal output from the Gitee.AI MetaX C500 instance
+capture_date=2026-07-18
+issue=https://www.gitlink.org.cn/muluzhe/metax-gpu-ops-agent/issues/7
+environment=MetaX C500 64GB, mx-smi 2.2.6, MACA 3.0.0.8
+operation=invalid JSON fallback regression gates plus read-only runtime verification
+container_identifier=redacted
+
+Validated revision on instance
+------------------------------
+branch=codex/fix-mxsmi-json-fallback
+tested_head=f9e6732 (fix(monitoring): fall back on invalid mx-smi JSON fields (#7))
+base_merge=a8191f6 (Merge PR #2: sync finals progress v0.9)
+
+Patch transfer integrity
+------------------------
+0006-fix-monitoring-invalid-mxsmi-json-fallback.patch
+sha256=743cfebe8ae4331e595db9838117520e2deaf962d60577b969fd025ae459eccd
+
+Regression gates on the real instance
+-------------------------------------
+- python -m pip check
+- result: No broken requirements found.
+- python -m pytest tests -q
+- result: 15 passed in 0.69s
+- python -m ruff check .
+- result: All checks passed!
+
+Observed mode
+-------------
+mode_label: local-mx-smi(沐曦C500)
+is_mock: False
+
+Observed get_gpu_status result
+------------------------------
+共 1 张 GPU：
+- MetaX C500#0: 利用率 0.0% | 显存 0.84/64.0 GB | 温度 37°C | 功耗 57.0 W
+
+Observed diagnose_gpu result
+----------------------------
+发现以下告警：
+💤 MetaX C500#0 利用率仅 0.0%，可能存在闲置资源
+
+Captured runtime log SHA-256
+---------------------------
+34e175267b636c6296edbeaed0f595f606012146fcc2bb469f0a0042fb532039
+file_on_instance=/data/metax_issue7_readonly_20260718.txt
+
+Conclusion
+----------
+Issue #7 regression tests passed in the isolated real C500 environment, and the
+existing mx-smi 2.2.6 table fallback continued to return the expected 64GB GPU
+status through the local real-data path. No mock data or write operation was used.

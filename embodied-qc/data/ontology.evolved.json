@@ -1,0 +1,81 @@
+{
+  "version": "1.0.0",
+  "updated_at": "2026-12-02T23:09:49+08:00",
+  "entity_types": [
+    "机器人",
+    "示教Episode",
+    "任务段",
+    "缺陷类型",
+    "采集规范条款",
+    "质检记录",
+    "补采方案",
+    "采集员"
+  ],
+  "relation_types": [
+    "包含",
+    "属于",
+    "判定为",
+    "引用",
+    "产生",
+    "执行"
+  ],
+  "defect_types": [
+    {
+      "id": "DT-01",
+      "name": "轨迹抖动",
+      "clause": "3.1",
+      "status": "confirmed",
+      "definition": "平均归一化jerk>0.60 或峰值速度>120°/s"
+    },
+    {
+      "id": "DT-02",
+      "name": "任务未完成",
+      "clause": "3.2",
+      "status": "confirmed",
+      "definition": "任务标注存在失败项"
+    },
+    {
+      "id": "DT-03",
+      "name": "遮挡超时",
+      "clause": "3.3",
+      "status": "confirmed",
+      "definition": "跟踪质量均值<0.80 或单次连续遮挡>2.0s"
+    },
+    {
+      "id": "DT-04",
+      "name": "关节超限",
+      "clause": "3.4",
+      "status": "confirmed",
+      "definition": "任一关节角度超过限位"
+    },
+    {
+      "id": "DT-05",
+      "name": "反光跟踪丢失",
+      "clause": "3.5",
+      "status": "confirmed",
+      "definition": "反光标记段内手部跟踪质量<0.50，但全程均值指标不触发"
+    }
+  ],
+  "proposals": [
+    {
+      "proposal_id": "PROP-2026-001",
+      "type": "new_defect_type",
+      "name": "反光跟踪丢失",
+      "suggested_id": "DT-05",
+      "suggested_clause": "3.5",
+      "definition": "反光标记段内手部跟踪质量<0.50，但全程均值指标不触发",
+      "evidence_episodes": [
+        "EP-20261201-011",
+        "EP-20261201-012",
+        "EP-20261201-013"
+      ],
+      "pattern_basis": "聚类发现 3 条 episode 存在共同模式：非遮挡帧跟踪质量正常，反光标记段质量跌至 0.28-0.43，均值仍≥0.80，现行条款无法覆盖",
+      "status": "confirmed",
+      "proposed_at": "2026-12-01T15:20:00+08:00",
+      "proposed_by": "质检聚类管道",
+      "reviewed_by": "王工",
+      "reviewed_at": "2026-12-02T23:09:49+08:00",
+      "review_comment": "质检主管审核确认：反光标记段跟踪质量骤降而均值不触发，现行条款无法覆盖，同意并入本体作为 DT-05/条款3.5"
+    }
+  ]
+}

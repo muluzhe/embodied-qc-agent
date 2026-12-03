@@ -1,0 +1,55 @@
+MetaX Ops Agent - Real C500 Read-only Success Evidence
+======================================================
+
+capture_source=user-provided terminal output from the same Gitee.AI MetaX C500 instance
+capture_date=2026-07-18
+environment=MetaX C500 64GB, mx-smi 2.2.6, MACA 3.0.0.8
+operation=read-only get_gpu_status and diagnose_gpu
+container_identifier=redacted
+
+Validated revision on instance
+------------------------------
+branch=codex/fix-mxsmi-226
+tested_head=52b3c8e (docs: track finals progress and real C500 evidence)
+fix_commit=c60113e (fix(monitoring): support mx-smi 2.2.6 table output)
+
+Patch transfer integrity
+------------------------
+0001-fix-monitoring-support-mx-smi-2.2.6-table-output.patch
+sha256=5de74fde381de952003b85f7dc517032225804cc902710a27f5c8488a0619984
+
+0002-docs-track-finals-progress-and-real-C500-evidence.patch
+sha256=fdc8016771296c25513590837a76e4198ffdb789ec175ef105a3a26e2d8aefb0
+
+Regression gates on the real instance
+-------------------------------------
+- python -m pytest tests -q
+- result: 10 passed in 0.66s
+- python -m ruff check .
+- result: All checks passed!
+
+Observed mode
+-------------
+mode_label: local-mx-smi(沐曦C500)
+is_mock: False
+
+Observed get_gpu_status result
+------------------------------
+共 1 张 GPU：
+- MetaX C500#0: 利用率 0.0% | 显存 0.84/64.0 GB | 温度 37°C | 功耗 53.0 W
+
+Observed diagnose_gpu result
+----------------------------
+发现以下告警：
+💤 MetaX C500#0 利用率仅 0.0%，可能存在闲置资源
+
+Captured log SHA-256
+--------------------
+9c738fff18da2bcb867e338e577ca7eb6587767512d116835b67d3b45a00c462
+file_on_instance=/data/metax_readonly_success_20260718.txt
+
+Conclusion
+----------
+The same real C500 that reproduced the mx-smi 2.2.6 parsing failure now returns
+the expected 64GB GPU status through the local real-data path. The diagnostic
+tool consumes that parsed result successfully. No mock data was used.

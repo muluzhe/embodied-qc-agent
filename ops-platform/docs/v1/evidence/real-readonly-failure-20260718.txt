@@ -1,0 +1,43 @@
+MetaX Ops Agent - Real C500 Read-only Failure Evidence
+======================================================
+
+capture_source=user-provided terminal output from Gitee.AI MetaX C500 instance
+capture_date=2026-07-18
+environment=MetaX C500 64GB, mx-smi 2.2.6, MACA 3.0.0.8
+operation=read-only get_gpu_status
+container_identifier=redacted
+
+Observed mode
+-------------
+mode_label: local-mx-smi(沐曦C500)
+is_mock: False
+
+Observed failure
+----------------
+RuntimeError: 未能解析 mx-smi 输出，原始JSON前500字:
+
+The JSON excerpt was empty. The client correctly detected the real local C500,
+but get_gpu_status depended exclusively on `mx-smi -j` JSON output. mx-smi 2.2.6
+does not provide that output in this environment.
+
+Captured log SHA-256
+--------------------
+95cadd13c49df1a870b50478135d96b1901cf5a0cc5315b15aa26fba6de1adf0
+file_on_instance=/data/metax_readonly_check_20260718.txt
+
+Root cause and remediation
+--------------------------
+Root cause: version-specific output assumption. Unit tests covered mock and a
+synthetic CSV format, but not the real two-line default table from mx-smi 2.2.6.
+
+Remediation under validation:
+- retain the mx-smi 2.2.9 JSON parser;
+- fall back to the documented default mx-smi summary table;
+- add a regression fixture from the real 2.2.6 output;
+- verify again on the same real C500 instance.
+
+Validation outcome
+------------------
+The remediation was subsequently verified on the same real C500 instance.
+See `real-readonly-success-20260718.txt` for the successful output, test gates,
+tested revision and captured-log SHA-256.

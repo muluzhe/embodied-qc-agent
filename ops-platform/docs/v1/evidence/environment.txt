@@ -1,0 +1,57 @@
+MetaX Ops Agent - Real Environment Fingerprint
+================================================
+
+capture_source=user-provided terminal output from Gitee.AI compute instance
+capture_date=2026-07-18
+mx_smi_timestamp=Sat Jul 18 07:12:02 2026
+publication_note=container identifier redacted
+
+python_version=3.10.10
+git_version=2.34.1
+mx_smi_version=2.2.6
+kernel_mode_driver_version=3.8.30
+maca_version=3.0.0.8
+bios_version=1.33.5.0
+
+attached_gpus=1
+gpu_index=0
+gpu_name=MetaX C500
+gpu_mode=Native
+gpu_state=Available
+gpu_memory_used_mib=858
+gpu_memory_total_mib=65536
+gpu_utilization_percent=0
+gpu_temperature_c=36
+gpu_power_used_w=49
+gpu_power_cap_w=350
+gpu_performance_state=P0
+gpu_processes=none
+
+Raw mx-smi output (sanitized)
+--------------------------------
+mx-smi  version: 2.2.6
+
+=================== MetaX System Management Interface Log ===================
+Timestamp                                         : Sat Jul 18 07:12:02 2026
+
+Attached GPUs                                     : 1
++---------------------------------------------------------------------------------+
+| MX-SMI 2.2.6                        Kernel Mode Driver Version: 3.8.30          |
+| MACA Version: 3.0.0.8               BIOS Version: 1.33.5.0                      |
+|------------------------------------+---------------------+----------------------|
+| GPU     NAME         Persistence-M | Bus-id              | GPU-Util      sGPU-M |
+| Temp    Pwr:Usage/Cap         Perf | Memory-Usage        | GPU-State            |
+|====================================+=====================+======================|
+| 0       MetaX C500             Off | <bus-id-redacted>   | 0%            Native |
+| 36C     49W / 350W              P0 | 858/65536 MiB       | Available            |
++------------------------------------+---------------------+----------------------+
+
++---------------------------------------------------------------------------------+
+| Process:                                                                        |
+|  GPU                    PID         Process Name                 GPU Memory     |
+|                                                                  Usage(MiB)     |
+|=================================================================================|
+|  no process found                                                               |
++---------------------------------------------------------------------------------+
+
+End of Log

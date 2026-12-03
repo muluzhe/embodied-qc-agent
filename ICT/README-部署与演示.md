@@ -1,0 +1,107 @@
+# 示教数据质检决策助手 — 部署与演示手册
+
+基于华为 ModelEngine Nexent 的可进化决策智能体（第十一届华为ICT大赛创新赛·赛题3）。
+场景：人形机器人遥操作示教数据采集质检（具身智能 × 制造业）。
+
+## 一、架构总览
+
+```
+用户浏览器
+  ├─ Nexent 前端 :3000（智能体对话/知识库/技能管理）
+  └─ ops-platform 前端 :8080（智能体入口页，iframe 嵌 Nexent）
+        │
+Nexent 后端五服务
+  ├─ config :5010（管理API/SQL迁移）   ├─ runtime :5014（AgentOS执行）
+  ├─ mcp :5011（MCP服务）             ├─ data_process :5012（文档解析索引）
+  └─ gateway :5013（API网关 /api/*）
+        │
+基础设施：PostgreSQL :5434 │ Elasticsearch :9210 │ Redis :6379 │ MinIO :9010
+        │
+ops-platform（MCP工具宿主）
+  ├─ FastAPI :8001（设备管理壳）
+  └─ FastMCP :8765（35个工具，含8个质检工具）
+        │
+数据：/home/ma-user/work/embodied-qc/data/（15条episode、缺陷本体、质检台账）
+模型：华为云 ModelArts API（DeepSeek-V4.1-Flash 主模型 + BGE-M3 嵌入）
+```
+
+## 二、一键启动
+
+```bash
+bash /home/ma-user/work/nexent-infra/scripts/start_all.sh
+```
+
+输出 12 项服务健康检查（PG/ES/Redis/MinIO/Nexent×6/ops×2），全部 `[OK]` 即就绪。
+单组件启停：同目录下 `start_infra.sh` / `start_backend.sh` / `start_frontend.sh` / `start_ops.sh` / `stop_backend.sh`。
+
+**登录**：Nexent 前端 http://localhost:3000 → `admin@opshub.cn / OpsAgent@2026`
+
+## 三、智能体与资源（已配置完毕）
+
+| 资源 | 名称/ID | 说明 |
+|---|---|---|
+| 智能体 | 示教数据质检决策助手（agent_id=3） | 主模型 DeepSeek-V4.1-Flash，嵌入 BGE-M3 |
+| 知识库 | embodied-qc-kb | 规范V1.0 + 质检台账 + 值班交接记录（30 chunks） |
+| MCP服务 | ops-platform-qc（mcp_id=1） | 35工具，含8个质检工具 |
+| Skill | teach-data-qc-decision（skill_id=1） | 质检决策模板（流程/判定规则/输出格式） |
+
+## 四、演示流程（可进化闭环，双案例分级处置）
+
+**当前本体状态**：4种已确认缺陷类型（DT-01~04）+ 1条待确认提案（PROP-2026-001 反光跟踪丢失）。
+
+在 Nexent 前端打开智能体「示教数据质检决策助手」对话：
+
+1. **质检判定（V1条款集）**
+   > 请对 EP-011 进行质检判定，并用知识库检索条款3.3的规范原文确认阈值
+   预期：调用 episode_detail → 轨迹/视觉并行重算 → 知识库检索规范原文 → 输出判定报告【合格】，
+   决策链引用条款号+实测值+阈值，反光段仅作观察项并给出「若提案生效」预演。
+
+2. **评审会议（结构化决策协议）**
+   > 针对提案 PROP-2026-001，发起评审会议并给我分歧地图
+   预期：调用 collect_review_memos → 数据质量工程师/算法工程师/采集组长三角色基于证据
+   episode 数据事实**独立**出具评审意见（支持/有条件支持/有条件支持）→ 智能体汇总
+   分歧地图（共识项/真分歧/风险盲区/跨角色条件）呈报质检主管。
+
+3. **人工决策（决议含验收断言）**
+   > 我是质检主管王工。综合分歧地图：共识是条款3.5确有必要；条件是同步整改3号工位灯光
+   > 并给一周过渡期。我确认将提案 PROP-2026-001 并入缺陷本体
+   预期：智能体复述决议要点 → confirm_proposal → DT-05 并入本体（4→5种），
+   决议附带 decision_acceptance 验收断言（机器可校验的生效预期）。
+
+4. **决议验收（可进化验证）**
+   > 按决议验收断言，重判证据episode EP-011 和 EP-013，比对判定结果与断言预期
+   预期：EP-011 判【需补采】（非关键段反光→局部补采）、EP-013 判【不合格】
+   （关键段反光→依据4.3整条重采），输出验收结论：判定结果与断言预期一致。
+   **同一数据、同一智能体，判定与处置随本体进化而改变，且决议可被机器校验。**
+
+完整演示话术与录屏分镜见 `演示视频分镜脚本.md`。
+
+**演示后重置**（恢复初始 pending 状态）：
+```bash
+cp /home/ma-user/work/embodied-qc/data/ontology.evolved.json /tmp/  # 如需备份
+# 初始状态备份在生成管道中，重跑可完全复现：
+cd /home/ma-user/work/embodied-qc && python scripts/gen_dataset.py
+```
+
+## 五、验证要点（评委可核查）
+
+- **多模态异构数据识别**：trajectory_analysis（14关节轨迹流）与 vision_analysis（逐帧视觉跟踪流）分别重算，重算值=存储值
+- **检索-推理双驱动**：报告引用知识库规范原文（[[a1]]）与值班交接记录（[[a2]]）
+- **可追溯决策链**：每个结论 = 条款号 + 实测值 + 阈值
+- **本体持续更新**：confirm_proposal 写操作需人工授权，确认即生效
+- **平台运行**：智能体在 Nexent 平台创建/编排/执行，MCP 工具经标准协议接入
+
+## 六、常见问题
+
+| 现象 | 处理 |
+|---|---|
+| 对话报 "Agent execution failed" | 检查 runtime :5014 日志 `/home/ma-user/work/nexent-data/logs/runtime.log` |
+| 工具调用 Forbidden | 确认 tool_instance 绑定在 version_no=0 和 1 都存在（见 DB `ag_tool_instance_t`） |
+| 知识库检索被过滤 | tool_id=19 的 params 需 `{"index_names": ["2-e01b0dc90bf340ab80048171b82977fe"]}`（内部索引名） |
+| docx 解析失败 | NLTK 资源：`nltk.download('punkt_tab', download_dir=.../nltk_data)` |
+| 模型 401 | ModelArts API Key 过期，在 Nexent 模型管理更新（DB `model_record_t`） |
+
+## 七、交付物清单
+
+- 开发设计文档：`ICT/开发设计文档-示教数据质检决策助手.docx`
+- 代码附件：`ICT/代码附件-示教数据质检决策助手.tar.gz`（数据管道/MCP工具/Skill/部署脚本，env 已脱敏）
