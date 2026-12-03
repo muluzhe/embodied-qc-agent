@@ -72,6 +72,7 @@ import ServerManager from './pages/ServerManager';
 import ComputeManage from './pages/ComputeManage';
 import AnnotatePK from './pages/AnnotatePK';
 import AgentAssistant from './pages/AgentAssistant';
+import QCVisualizer from './pages/QCVisualizer';
 import { isAuthenticated, logout, isAdmin, getLevel, getDisplayName } from './api/auth';
 import { DeviceProvider } from './device/DeviceContext';
 
@@ -137,6 +138,7 @@ const sections: SectionConfig[] = [
       { key: 'tools', title: '工具目录', description: '常用工具', icon: <ToolOutlined />, path: '/tools' },
       { key: 'annotate-pk', title: '标注PK台', description: '人机标注对比', icon: <ThunderboltOutlined />, path: '/annotate-pk' },
       { key: 'agent', title: '智能运维助手', description: '可进化决策智能体（Nexent）', icon: <RobotOutlined />, path: '/agent-assistant' },
+      { key: 'qc-visual', title: '质检可视化大屏', description: '本体图谱·多模态数据·判定对比', icon: <RobotOutlined />, path: '/qc-visualizer' },
     ],
   },
   {
@@ -396,6 +398,7 @@ const AppShell: React.FC<AppShellProps> = ({ isDark, toggleTheme }) => {
               ))}
               <Route path="/monitor" element={<PageWrapper><Monitor /></PageWrapper>} />
               <Route path="/agent-assistant" element={<PageWrapper><AgentAssistant /></PageWrapper>} />
+              <Route path="/qc-visualizer" element={<PageWrapper><QCVisualizer /></PageWrapper>} />
               <Route path="/" element={<Navigate to="/panel/func" replace />} />
               <Route path="/operator" element={<PageWrapper><Operator /></PageWrapper>} />
               <Route path="/yolo" element={<PageWrapper><YoloDemo /></PageWrapper>} />

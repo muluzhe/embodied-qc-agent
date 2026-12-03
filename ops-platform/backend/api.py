@@ -4925,6 +4925,102 @@ async def cloud_obs_credentials(request: Request, body: dict[str, Any] | None = 
     return r
 
 
+# ==================== 示教质检可视化 API（只读，供 QCVisualizer 大屏） ====================
+
+_QC_DATA = os.environ.get("EMBODIED_QC_DATA", "/home/ma-user/work/embodied-qc/data")
+
+
+def _qc_read(path_rel: str):
+    path = os.path.join(_QC_DATA, path_rel)
+    if not os.path.isfile(path):
+        return None
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _qc_norm_eid(eid: str) -> str:
+    eid = (eid or "").strip()
+    if eid.startswith("EP-20261201-"):
+        return eid
+    digits = eid.replace("EP-", "").strip()
+    return f"EP-20261201-{int(digits):03d}" if digits.isdigit() else eid
+
+
+@app.get("/api/qc/overview")
+async def qc_overview():
+    """本体图谱 + episode 摘要 + 提案状态（可视化大屏数据源）。"""
+    onto = _qc_read("ontology.json")
+    if onto is None:
+        return JSONResponse({"error": "ontology not found"}, status_code=404)
+    eps = []
+    eps_dir = os.path.join(_QC_DATA, "episodes")
+    if os.path.isdir(eps_dir):
+        for fn in sorted(os.listdir(eps_dir)):
+            if not fn.endswith(".json"):
+                continue
+            ep = _qc_read(f"episodes/{fn}")
+            if not ep:
+                continue
+            tr = ep.get("task_result", {})
+            eps.append({
+                "episode_id": ep["episode_id"],
+                "task_type": ep.get("task_type"),
+                "operator": ep.get("operator"),
+                "duration_s": ep.get("duration_s"),
+                "avg_jerk": ep.get("motion", {}).get("avg_jerk"),
+                "peak_velocity": ep.get("motion", {}).get("peak_velocity_deg_s"),
+                "avg_quality": ep.get("vision", {}).get("avg_tracking_quality"),
+                "min_quality": ep.get("vision", {}).get("min_tracking_quality"),
+                "task_complete": bool(tr.get("grasp_success")) and bool(tr.get("place_success")),
+            })
+    return {
+        "ontology": onto,
+        "episodes": eps,
+        "stats": {
+            "episode_count": len(eps),
+            "defect_types": len(onto.get("defect_types", [])),
+            "pending_proposals": sum(1 for p in onto.get("proposals", []) if p.get("status") == "pending"),
+            "version": onto.get("version"),
+            "updated_at": onto.get("updated_at"),
+        },
+    }
+
+
+@app.get("/api/qc/episode/{eid}")
+async def qc_episode(eid: str):
+    """单条 episode 的可视化数据：轨迹（代表关节降采样）+ 视觉质量流 + 分段与缺陷标注。"""
+    ep = _qc_read(f"episodes/{_qc_norm_eid(eid)}.json")
+    if ep is None:
+        return JSONResponse({"error": "episode not found"}, status_code=404)
+    hz = ep.get("sample_hz", 10)
+    traj = ep.get("trajectory_deg", [])
+    quality = ep.get("tracking_quality", [])
+    refl = ep.get("reflect_flags", [])
+    n = len(traj)
+    # 降采样：每2帧取1点；选4个代表关节（0/3/7/13）避免14条曲线过密
+    joints = [0, 3, 7, 13] if ep.get("num_joints", 14) >= 14 else list(range(ep.get("num_joints", 14)))
+    step = max(1, n // 120)
+    series = []
+    for i in range(0, n, step):
+        row = {"t": round(i / hz, 2)}
+        for j in joints:
+            row[f"j{j}"] = round(traj[i][j], 1)
+        row["q"] = quality[i]
+        series.append(row)
+    return {
+        "episode_id": ep["episode_id"],
+        "task_type": ep.get("task_type"),
+        "operator": ep.get("operator"),
+        "duration_s": ep.get("duration_s"),
+        "segments": ep.get("segments", []),
+        "motion": ep.get("motion", {}),
+        "vision": ep.get("vision", {}),
+        "task_result": ep.get("task_result", {}),
+        "series": series,
+        "reflection_flags": refl,
+    }
+
+
 @app.get("/{full_path:path}")
 async def spa_fallback(full_path: str, request: Request):
     if full_path.startswith("api/") or full_path.startswith("ws/"):
