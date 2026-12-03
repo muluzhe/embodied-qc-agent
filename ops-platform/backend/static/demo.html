@@ -22,7 +22,10 @@
   /* 流水线 */
   .pipe { display: flex; align-items: flex-start; background: #fff; border-radius: 14px; padding: 18px 12px 14px; margin-bottom: 16px; box-shadow: 0 1px 4px rgba(0,0,0,.06); }
   .step { flex: 1; text-align: center; cursor: pointer; position: relative; padding: 0 4px; }
-  .step .dot { width: 40px; height: 40px; border-radius: 50%; background: #eceff3; color: #8a939c; display: flex; align-items: center; justify-content: center; margin: 0 auto; font-size: 16px; font-weight: 600; transition: all .18s; border: 2px solid transparent; }
+  .step .dot { width: 40px; height: 40px; border-radius: 50%; background: #eceff3; color: #8a939c; display: flex; align-items: center; justify-content: center; margin: 0 auto; font-size: 16px; font-weight: 600; transition: all .18s; border: 2px solid transparent; position: relative; }
+  .step .num { position: absolute; top: -5px; right: -7px; width: 17px; height: 17px; border-radius: 50%; background: #b3bac2; color: #fff; font-size: 10px; line-height: 17px; text-align: center; font-weight: 600; }
+  .step.active .num { background: #1677ff; }
+  .step.done .num { background: #52c41a; }
   .step .lbl { margin-top: 7px; font-size: 13px; color: #8a939c; font-weight: 500; }
   .step .hint { font-size: 11px; color: #b3bac2; margin-top: 2px; }
   .step:hover .dot { background: #dbe9ff; }
@@ -30,6 +33,10 @@
   .step.active .lbl { color: #1677ff; font-weight: 600; }
   .step.done .dot { background: #f6ffed; color: #52c41a; border-color: #b7eb8f; }
   .arrow { color: #c6ccd4; font-size: 18px; margin-top: 10px; flex: 0 0 auto; }
+
+  /* 本步要点条（截图时一眼看懂） */
+  .keyline { display: flex; align-items: flex-start; gap: 8px; background: linear-gradient(90deg, #f0f7ff, #f7f9fc); border: 1px solid #d6e8ff; border-left: 3px solid #1677ff; border-radius: 8px; padding: 9px 14px; font-size: 13px; color: #1c4f8f; margin-bottom: 14px; line-height: 1.7; }
+  .keyline b { color: #0d3c7d; }
 
   /* 内容面板 */
   .panel { background: #fff; border-radius: 14px; padding: 22px 26px; box-shadow: 0 1px 4px rgba(0,0,0,.06); min-height: 520px; }
@@ -92,13 +99,18 @@
 
   .loading { text-align: center; color: #999; padding: 60px 0; font-size: 14px; }
   .err { text-align: center; color: #cf1322; padding: 40px 0; font-size: 13px; }
+
+  /* 页脚（截图带作品标识） */
+  .foot { margin-top: 14px; text-align: center; font-size: 12px; color: #9aa3ad; line-height: 1.9; }
+  .foot b { color: #6b7480; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="head">
-    <h1>示教数据质检 · 可进化决策智能体演示</h1>
-    <span class="tag blue">基于 ModelEngine Nexent</span>
+    <span class="tag purple">第十一届华为ICT大赛创新赛 · 赛题3</span>
+    <h1>示教数据质检 · 可进化决策智能体</h1>
+    <span class="tag blue">基于华为 ModelEngine Nexent</span>
     <span class="tag orange" id="propTag">提案待确认</span>
     <span class="tag purple" id="revTag" style="display:none"></span>
   </div>
@@ -115,6 +127,11 @@
       <span id="stepInfo" style="font-size:12px;color:#999;align-self:center"></span>
       <button class="btn primary" id="nextBtn">下一步 →</button>
     </div>
+  </div>
+
+  <div class="foot">
+    <b>作品：人形机器人示教数据采集质检与补采决策助手</b> · 基于 华为 ModelEngine Nexent（智能体运行 / MCP 工具编排 / 知识库检索）<br>
+    开源仓库 github.com/muluzhe/embodied-qc-agent · 在线演示 :8001/demo.html · 数据实时来自 ops-platform API
   </div>
 </div>
 
@@ -149,7 +166,7 @@ STEPS.forEach((s, i) => {
   const d = document.createElement('div');
   d.className = 'step' + (i === 0 ? ' active' : '');
   d.onclick = () => go(i);
-  d.innerHTML = `<div class="dot">${s.icon}</div><div class="lbl">${s.lbl}</div><div class="hint">${s.hint}</div>`;
+  d.innerHTML = `<div class="dot">${s.icon}<span class="num">${i + 1}</span></div><div class="lbl">${s.lbl}</div><div class="hint">${s.hint}</div>`;
   pipe.appendChild(d);
   if (i < STEPS.length - 1) {
     const a = document.createElement('div'); a.className = 'arrow'; a.textContent = '→'; pipe.appendChild(a);
@@ -200,6 +217,9 @@ function render(key) {
   if (key === 'verify') return renderVerify();
 }
 
+/* 本步要点条 */
+const KL = t => `<div class="keyline">📌 <b>本步要点：</b>${t}</div>`;
+
 /* 步骤1：智能体对话（Nexent iframe） */
 function renderAgent() {
   const phrases = [
@@ -210,6 +230,7 @@ function renderAgent() {
   ];
   content.innerHTML = `
     <h2>① 智能体质检 —— 在 Nexent 平台对话完成全流程</h2>
+    ${KL('智能体通过 MCP 协议调用平台侧质检工具，从<b>原始数据流重算指标</b>（非读缓存），结合知识库检索规范原文，输出「条款号 + 实测值 + 阈值」的可追溯判定。')}
     <div class="desc">下方为 Nexent 平台的「示教数据质检决策助手」（agent_id=3）。点击话术可直接复制，粘贴到对话框按顺序演示四步闭环。</div>
     <div class="phrases">${phrases.map(p => `<span class="phrase" onclick="navigator.clipboard.writeText(this.textContent);this.style.color='#389e0d'">${p}</span>`).join('')}</div>
     <iframe id="chatFrame" src="" allow="clipboard-write"></iframe>`;
@@ -224,6 +245,7 @@ function renderFound() {
   const e13 = (EVO.evidence || []).find(e => e.episode_id.endsWith('-013'));
   content.innerHTML = `
     <h2>② 发现异常 —— 两条示教的时间轴对比</h2>
+    ${KL('两条示教<b>全程均值都达标</b>（旧规则判合格），但反光段质量骤降——差别在反光位置：EP-011 在非关键段，EP-013 在抓取关键段。')}
     <div class="desc">全程跟踪质量均值都 ≥0.80（旧规则判合格），但反光段质量骤降。差别在反光位置：EP-011 在非关键段，EP-013 在抓取关键段。</div>
     <div class="legend">
       <span><i style="background:#faad14;opacity:.5"></i>反光区间</span>
@@ -267,6 +289,7 @@ function renderReview() {
   const memos = EVO.memos || [];
   content.innerHTML = `
     <h2>③ 评审会议 —— 三角色独立意见（分歧地图）</h2>
+    ${KL('三个角色基于<b>同一批实测数据</b>独立出具意见（由确定性代码生成，非模型编造），分歧点交由质检主管裁决——人机协同的关键设计。')}
     <div class="desc">${EVO.protocol || ''}。意见由确定性代码从证据 episode 实测数据生成，非 LLM 编造。</div>
     <div class="memos">${memos.map(m => `
       <div class="memo">
@@ -286,6 +309,7 @@ function renderDecide() {
   const confirmed = EVO.proposal && EVO.proposal.status === 'confirmed';
   content.innerHTML = `
     <h2>④ 人工决策 —— 质检主管回执</h2>
+    ${KL('规则变更<b>必须人工授权</b>：回执记录批准人 / 时间 / 决议原文，系统写入修订标识并绑定条款与规范版本，形成可审计的变更记录。')}
     <div class="desc">人机协同的关键一步：规则变更必须人工授权。${confirmed ? '当前提案已生效。' : '当前运行态为待审（演示中由智能体确认后生效），下方为决议回放。'}</div>
     ${p ? `<div class="receipt"><table>
       <tr><td class="k">批准人</td><td><b>${p.reviewed_by}</b>（质检主管）</td></tr>
@@ -302,6 +326,7 @@ function renderEffect() {
   const prop = EVO.proposal || {};
   content.innerHTML = `
     <h2>⑤ 规则生效 —— 缺陷本体 4 → 5 种</h2>
+    ${KL('新缺陷类型 DT-05 并入本体，<b>判定规则随之进化</b>；后续新采集数据直接按新口径质检，历史样本按决议选择复检或标记。')}
     <div class="desc">新缺陷类型 DT-05 并入本体，判定规则随之进化；后续新采集数据直接按 V2 口径质检。</div>
     <div class="chips">
       ${before.map(d => `<span class="chip on">${d.id} ${d.name}（条款${d.clause}）</span>`).join('')}
@@ -319,6 +344,7 @@ function renderVerify() {
   const vTag = v => `<span class="v ${v === '合格' ? 'pass' : v === '需补采' ? 're' : 'fail'}">${v}</span>`;
   content.innerHTML = `
     <h2>⑥ 重判验收 —— 同一数据，判定随规则进化而改变</h2>
+    ${KL('<b>同一数据、同一智能体</b>，判定与处置随规则改变；实际重判与决议预期比对完成验收，无复检记录的样本如实显示「待复检」。')}
     <div class="desc">新条款生效后重判证据样本，与决议验收断言比对；无复检记录的如实显示"待复检"。</div>
     <table class="vt">
       <tr><th>样本</th><th>旧判定（V1）</th><th>决议预期（V2）</th><th>实际重判</th><th>验收</th></tr>
