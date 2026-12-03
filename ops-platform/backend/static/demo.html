@@ -120,7 +120,7 @@
 
 <script>
 /* ================= 基础：自登录 + API ================= */
-const API = 'https://cdn.jsdelivr.net/gh/muluzhe/embodied-qc-agent@main/_demo_mirror'; // mirror-hosting: absolute API base (original: '')
+const API = '';
 let TOKEN = sessionStorage.getItem('qc_demo_token') || '';
 async function apiGet(url) {
   const r = await fetch(API + url, { headers: { Authorization: 'Bearer ' + TOKEN } });
@@ -211,7 +211,7 @@ function renderAgent() {
   content.innerHTML = `
     <h2>① 智能体质检 —— 在 Nexent 平台对话完成全流程</h2>
     <div class="desc">下方为 Nexent 平台的「示教数据质检决策助手」（agent_id=3）。点击话术可直接复制，粘贴到对话框按顺序演示四步闭环。</div>
-    <div class="phrases">${phrases.map(p => `<span class="phrase" onclick="navigator.clipboard.writeText(this.textContent);this.style.color='#389e0d'">${p}</span>`).join('')}</div>`;
+    <div class="phrases">${phrases.map(p => `<span class="phrase" onclick="navigator.clipboard.writeText(this.textContent);this.style.color='#389e0d'">${p}</span>`).join('')}</div>
     <iframe id="chatFrame" src="http://localhost:3000/zh/newchat?agent_id=3" allow="clipboard-write"></iframe>`;
 }
 

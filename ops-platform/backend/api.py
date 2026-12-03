@@ -5134,6 +5134,15 @@ async def qc_evolution(proposal_id: str = "PROP-2026-001"):
     }
 
 
+@app.get("/demo.html")
+async def qc_demo_page():
+    """独立演示页（单文件 HTML，脱离平台 React 应用；页面内自行登录调 API）。"""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "demo.html")
+    if os.path.isfile(path):
+        return FileResponse(path, headers={"Cache-Control": "no-cache"})
+    return JSONResponse({"error": "demo.html not found"}, status_code=404)
+
+
 @app.get("/{full_path:path}")
 async def spa_fallback(full_path: str, request: Request):
     if full_path.startswith("api/") or full_path.startswith("ws/"):
