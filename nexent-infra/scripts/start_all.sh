@@ -40,9 +40,19 @@ declare -A CHECKS=(
   [ops-API]="curl -s -m 3 http://localhost:8001/api/health -o /dev/null"
   [ops-MCP]="curl -s -m 3 -X POST http://localhost:8765/mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-03-26\",\"capabilities\":{},\"clientInfo\":{\"name\":\"probe\",\"version\":\"1.0\"}}}' -o /dev/null"
 )
+# Cold-start services (runtime/mcp/data_process) may take 30-90s to bind ports.
+# Retry each check up to 120s so we wait for real readiness instead of racing.
+wait_for() {
+  local name="$1" cmd="$2" tries=24 i=0
+  while [ $i -lt $tries ]; do
+    if eval "$cmd" 2>/dev/null; then return 0; fi
+    i=$((i+1)); sleep 5
+  done
+  return 1
+}
 FAIL=0
 for name in PostgreSQL Elasticsearch Redis MinIO Nexent-config Nexent-runtime Nexent-mcp Nexent-data_process Nexent-gateway Nexent-frontend ops-API ops-MCP; do
-  if eval "${CHECKS[$name]}" 2>/dev/null; then
+  if wait_for "$name" "${CHECKS[$name]}"; then
     printf "  [OK]   %s\n" "$name"
   else
     printf "  [FAIL] %s\n" "$name"

@@ -76,11 +76,33 @@ bash /home/ma-user/work/nexent-infra/scripts/start_all.sh
 
 完整演示话术与录屏分镜见 `演示视频分镜脚本.md`。
 
-**演示后重置**（恢复初始 pending 状态）：
+**演示后重置**（恢复初始 pending 状态，持久备份，重启不丢）：
 ```bash
-cp /home/ma-user/work/embodied-qc/data/ontology.evolved.json /tmp/  # 如需备份
-# 初始状态备份在生成管道中，重跑可完全复现：
-cd /home/ma-user/work/embodied-qc && python scripts/gen_dataset.py
+cp /home/ma-user/work/embodied-qc/data/ontology.initial.json /home/ma-user/work/embodied-qc/data/ontology.json
+# 或完全重建（固定种子，完全可复现）：
+cd /home/ma-user/work/embodied-qc && /home/ma-user/work/nexent/backend/.venv/bin/python scripts/gen_dataset.py
+```
+
+## 八、换环境部署清单（稳定性审计结论）
+
+本项目已通过**全量冷启动循环测试**（stop_all.sh 全停 → start_all.sh 一键拉起 → 12 项服务全绿 → 智能体对话正常）。换到新环境时按此清单核对：
+
+| # | 环境假设 | 位置 | 换环境动作 |
+|---|---|---|---|
+| 1 | 前端 API 地址硬编码 `localhost:5013` | 前端构建产物 | 若通过域名/IP 访问：设 `NEXT_PUBLIC_API_URL` 后重新 `npm run build`；同机端口转发访问则无需改 |
+| 2 | MCP 注册 URL `localhost:8765` | Nexent MCP 服务配置 | Nexent 与 ops-platform 必须同机部署；分机部署时改为 ops-platform 所在主机地址 |
+| 3 | 知识库内部索引名 `2-e01b...` | DB `ag_tool_instance_t`（tool_id=19 的 params） | **重建知识库后索引名会变**：用 `GET /api/indices` 取新索引名，更新该 params 的 `index_names` |
+| 4 | 出网代理 `proxy-notebook.modelarts.com:8083` | `nexent-infra/env/nexent.env` | ModelArts 环境保留；直连环境删除 HTTP_PROXY/HTTPS_PROXY 两行 |
+| 5 | 密钥（DB/ES/MinIO/JWT/ModelArts API Key） | `nexent.env`（模板已脱敏） | 从 `nexent.env.example` 复制并填真实值 |
+| 6 | NLTK 分句资源 | `nexent-infra/services/nltk_data/` | 全新部署时执行 `nltk.download('punkt_tab', download_dir=<该路径>)`，否则 docx/md 解析失败 |
+| 7 | ES 安全认证关闭 | ES `config/elasticsearch.yml` | 本项目 SDK 走 API Key 通道未配，保持 `xpack.security.enabled: false`；生产环境需为 SDK 配 `ELASTICSEARCH_API_KEY` |
+| 8 | Nexent 源码补丁 | `nexent-local-patch.diff` | 代理环境必须应用（trust_env 4 处）；直连环境可不应用 |
+| 9 | 智能体/知识库/Skill 配置 | Nexent DB | 配置随 DB 持久；全新环境需按第四节重新创建（或直接恢复 PG 数据目录） |
+
+**冷启动验证方法**（任何环境部署后执行一次）：
+```bash
+bash nexent-infra/scripts/stop_all.sh && sleep 5 && bash nexent-infra/scripts/start_all.sh
+# 预期：12 项服务全部 [OK]（健康检查自带 120s 就绪等待，慢启动不会误报）
 ```
 
 ## 五、验证要点（评委可核查）
