@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>示教数据质检 · 可进化智能体演示（离线快照版）</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f5f7fa; color: #333; }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 20px 24px 40px; }
+
+  /* 头部 */
+  .head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+  .head h1 { font-size: 22px; font-weight: 600; }
+  .head .sub { color: #888; font-size: 13px; margin-bottom: 14px; }
+  .tag { display: inline-block; padding: 2px 10px; border-radius: 10px; font-size: 12px; }
+  .tag.blue { background: #e6f4ff; color: #1677ff; }
+  .tag.orange { background: #fff7e6; color: #ad6800; }
+  .tag.green { background: #f6ffed; color: #389e0d; }
+  .tag.purple { background: #f9f0ff; color: #722ed1; }
+
+  /* 流水线 */
+  .pipe { display: flex; align-items: flex-start; background: #fff; border-radius: 14px; padding: 18px 12px 14px; margin-bottom: 16px; box-shadow: 0 1px 4px rgba(0,0,0,.06); }
+  .step { flex: 1; text-align: center; cursor: pointer; position: relative; padding: 0 4px; }
+  .step .dot { width: 40px; height: 40px; border-radius: 50%; background: #eceff3; color: #8a939c; display: flex; align-items: center; justify-content: center; margin: 0 auto; font-size: 16px; font-weight: 600; transition: all .18s; border: 2px solid transparent; }
+  .step .lbl { margin-top: 7px; font-size: 13px; color: #8a939c; font-weight: 500; }
+  .step .hint { font-size: 11px; color: #b3bac2; margin-top: 2px; }
+  .step:hover .dot { background: #dbe9ff; }
+  .step.active .dot { background: #1677ff; color: #fff; box-shadow: 0 3px 10px rgba(22,119,255,.35); transform: scale(1.12); }
+  .step.active .lbl { color: #1677ff; font-weight: 600; }
+  .step.done .dot { background: #f6ffed; color: #52c41a; border-color: #b7eb8f; }
+  .arrow { color: #c6ccd4; font-size: 18px; margin-top: 10px; flex: 0 0 auto; }
+
+  /* 内容面板 */
+  .panel { background: #fff; border-radius: 14px; padding: 22px 26px; box-shadow: 0 1px 4px rgba(0,0,0,.06); min-height: 520px; }
+  .panel h2 { font-size: 17px; margin-bottom: 4px; }
+  .panel .desc { color: #888; font-size: 13px; margin-bottom: 16px; }
+  .nav { display: flex; justify-content: space-between; margin-top: 18px; padding-top: 14px; border-top: 1px solid #f0f0f0; }
+  .btn { padding: 7px 22px; border-radius: 8px; border: 1px solid #d9d9d9; background: #fff; cursor: pointer; font-size: 14px; color: #555; }
+  .btn:hover { border-color: #1677ff; color: #1677ff; }
+  .btn.primary { background: #1677ff; border-color: #1677ff; color: #fff; }
+  .btn.primary:hover { background: #4096ff; }
+
+  /* 步骤1 iframe */
+  .phrases { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  .phrase { font-size: 12px; color: #555; background: #f5f7fa; border: 1px solid #e8ecf1; border-radius: 8px; padding: 5px 12px; cursor: pointer; }
+  .phrase:hover { border-color: #1677ff; color: #1677ff; }
+  #chatFrame { width: 100%; height: 540px; border: 1px solid #eceff3; border-radius: 10px; background: #fff; }
+
+  /* 步骤2 图表 */
+  .charts { display: flex; gap: 14px; }
+  .chart-box { flex: 1; }
+  .chart-box .ct { font-size: 13px; font-weight: 600; margin-bottom: 2px; }
+  .chart-box .cs { font-size: 12px; color: #999; margin-bottom: 4px; }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: #777; margin: 8px 0 14px; }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+
+  /* 步骤3 memo 卡 */
+  .memos { display: flex; gap: 12px; }
+  .memo { flex: 1; border: 1px solid #eceff3; border-radius: 10px; padding: 12px 14px; background: #fafbfc; }
+  .memo .role { font-weight: 600; font-size: 13px; display: flex; justify-content: space-between; align-items: center; }
+  .memo ul { margin: 8px 0 6px 16px; font-size: 12px; color: #555; }
+  .memo ul li { margin-bottom: 4px; }
+  .memo .risk { font-size: 12px; color: #cf1322; margin-top: 6px; }
+  .diverge { margin-top: 12px; background: #fff7e6; border: 1px solid #ffe58f; border-radius: 8px; padding: 9px 14px; font-size: 12px; color: #614700; }
+
+  /* 步骤4 回执 */
+  .receipt { border: 1px solid #b7eb8f; background: #f6ffed; border-radius: 10px; padding: 16px 20px; }
+  .receipt table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .receipt td { padding: 6px 4px; vertical-align: top; }
+  .receipt td.k { color: #888; width: 90px; white-space: nowrap; }
+  .note { font-size: 12px; color: #999; margin-top: 10px; }
+
+  /* 步骤5 生效 */
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 10px 0 16px; }
+  .chip { padding: 5px 14px; border-radius: 16px; font-size: 13px; background: #f0f2f5; color: #666; }
+  .chip.on { background: #f6ffed; color: #389e0d; border: 1px solid #b7eb8f; font-weight: 600; }
+  .chip.new { background: #f9f0ff; color: #722ed1; border: 1px dashed #d3adf7; font-weight: 600; }
+  .clause { border-left: 3px solid #1677ff; background: #f5f8ff; padding: 10px 16px; border-radius: 0 8px 8px 0; font-size: 13px; margin-bottom: 10px; }
+  .clause b { color: #1677ff; }
+
+  /* 步骤6 表格 */
+  table.vt { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.vt th { background: #fafbfc; color: #666; font-weight: 600; padding: 9px 8px; border-bottom: 1px solid #eceff3; text-align: left; }
+  table.vt td { padding: 10px 8px; border-bottom: 1px solid #f5f5f5; }
+  .v { padding: 2px 10px; border-radius: 10px; font-size: 12px; white-space: nowrap; }
+  .v.pass { background: #f6ffed; color: #389e0d; }
+  .v.re { background: #fff7e6; color: #ad6800; }
+  .v.fail { background: #fff1f0; color: #cf1322; }
+  .v.wait { background: #f0f2f5; color: #8a939c; }
+  .ok-line { margin-top: 12px; background: #f6ffed; border: 1px solid #b7eb8f; border-radius: 8px; padding: 9px 14px; font-size: 12px; color: #389e0d; }
+
+  .loading { text-align: center; color: #999; padding: 60px 0; font-size: 14px; }
+  .err { text-align: center; color: #cf1322; padding: 40px 0; font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <h1>示教数据质检 · 可进化决策智能体演示</h1>
+    <span class="tag blue">基于 ModelEngine Nexent</span>
+    <span class="tag purple">离线快照版 · 双击即用</span>
+    <span class="tag orange" id="propTag">提案待确认</span>
+    <span class="tag purple" id="revTag" style="display:none"></span>
+  </div>
+  <div class="sub">人形机器人遥操作示教数据采集质检 · 点击下方流水线节点查看每一步的证据（数据实时来自 ops-platform API 与 Nexent 智能体）</div>
+
+  <!-- 流水线 -->
+  <div class="pipe" id="pipe"></div>
+
+  <!-- 内容面板 -->
+  <div class="panel">
+    <div id="content"><div class="loading">初始化…</div></div>
+    <div class="nav">
+      <button class="btn" id="prevBtn">← 上一步</button>
+      <span id="stepInfo" style="font-size:12px;color:#999;align-self:center"></span>
+      <button class="btn primary" id="nextBtn">下一步 →</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ================= 离线数据（构建时内嵌的实时快照）================= */
+const SNAPSHOT = {"EVO":{"proposal_id":"PROP-2026-001","proposal":{"proposal_id":"PROP-2026-001","type":"new_defect_type","name":"反光跟踪丢失","suggested_id":"DT-05","suggested_clause":"3.5","definition":"反光标记段内手部跟踪质量<0.50，但全程均值指标不触发","evidence_episodes":["EP-20261201-011","EP-20261201-012","EP-20261201-013"],"pattern_basis":"聚类发现 3 条 episode 存在共同模式：非遮挡帧跟踪质量正常，反光标记段质量跌至 0.28-0.43，均值仍≥0.80，现行条款无法覆盖","status":"pending","proposed_at":"2026-12-01T15:20:00+08:00","proposed_by":"质检聚类管道"},"evolved":{"proposal":{"proposal_id":"PROP-2026-001","type":"new_defect_type","name":"反光跟踪丢失","suggested_id":"DT-05","suggested_clause":"3.5","definition":"反光标记段内手部跟踪质量<0.50，但全程均值指标不触发","evidence_episodes":["EP-20261201-011","EP-20261201-012","EP-20261201-013"],"pattern_basis":"聚类发现 3 条 episode 存在共同模式：非遮挡帧跟踪质量正常，反光标记段质量跌至 0.28-0.43，均值仍≥0.80，现行条款无法覆盖","status":"confirmed","proposed_at":"2026-12-01T15:20:00+08:00","proposed_by":"质检聚类管道","reviewed_by":"王工","reviewed_at":"2026-12-02T23:09:49+08:00","review_comment":"质检主管审核确认：反光标记段跟踪质量骤降而均值不触发，现行条款无法覆盖，同意并入本体作为 DT-05/条款3.5"},"revisions":[{"revision_id":"REV-2026-001","proposal_id":"PROP-2026-001","added_defect_id":"DT-05","clause":"3.5","spec_version":"V2.0","receipt":{"reviewer":"王工","reviewed_at":"2026-12-02T23:09:49+08:00","comment":"质检主管审核确认：反光标记段跟踪质量骤降而均值不触发，现行条款无法覆盖，同意并入本体作为 DT-05/条款3.5"},"effective_at":"2026-12-02T23:09:49+08:00","note":"同步生效条款4.3关键段保护（V2.0规范 2026-12-02 发布）"}],"defect_types":[{"id":"DT-01","name":"轨迹抖动","clause":"3.1","status":"confirmed","definition":"平均归一化jerk>0.60 或峰值速度>120°/s"},{"id":"DT-02","name":"任务未完成","clause":"3.2","status":"confirmed","definition":"任务标注存在失败项"},{"id":"DT-03","name":"遮挡超时","clause":"3.3","status":"confirmed","definition":"跟踪质量均值<0.80 或单次连续遮挡>2.0s"},{"id":"DT-04","name":"关节超限","clause":"3.4","status":"confirmed","definition":"任一关节角度超过限位"},{"id":"DT-05","name":"反光跟踪丢失","clause":"3.5","status":"confirmed","definition":"反光标记段内手部跟踪质量<0.50，但全程均值指标不触发"}],"version":"1.0.0"},"memos":[{"role":"数据质量工程师","stance":"支持","key_points":["3条证据episode呈现同一模式：全程均值合格（≥0.8）但反光段最低跟踪质量仅0.282（阈值提案0.5）","现行条款3.3只看均值与遮挡，对该模式完全漏检，存在系统性质量风险"],"evidence_basis":"已验证（episode级实测数据重算）","risk":"不采纳则反光缺陷数据持续入库，污染训练集","acceptance_suggestion":"新条款生效后，对历史episode执行一次全量复检","reversal_condition":"若反光段质量骤降由采集设备偶发故障引起（非场景固有），应先修设备再评估"},{"role":"算法工程师（数据消费方）","stance":"有条件支持","key_points":["反光段视觉流污染会直接传导至模仿学习的观测编码，抓取位姿估计在反光场景下偏差增大","其中1条证据的反光段落在抓取/放置关键段，关键段数据缺陷对策略成功率影响最大","建议新条款与关键段保护（4.3）联动：关键段反光整条重采，非关键段局部补采"],"evidence_basis":"已验证（关键段重叠检测）+ 假设（对策略成功率的影响幅度需消融实验确认）","risk":"阈值0.50偏严可能造成补采率上升、采集产能下降","acceptance_suggestion":"先按0.50执行一个月，统计补采率与训练收益后再校准","reversal_condition":"若消融实验证明反光段数据对策略训练无显著负面影响，可放宽阈值或撤销条款"},{"role":"采集组长（数据生产方）","stance":"有条件支持","key_points":["反光根因是3号工位灯光直射金属工件（值班交接记录已有反馈），换哑光工装可从源头消除","局部补采成本可控（单条episode反光段约1.7s，重采该段约10分钟）","建议给采集端一周过渡期：先整改工位灯光，过渡期内按新条款判定"],"evidence_basis":"已验证（值班交接记录）","risk":"立即生效会追溯判定历史合格数据，采集组当期合格率指标受影响","acceptance_suggestion":"新条款对生效日之后的采集立即生效，历史数据只标记不复检","reversal_condition":"若工位整改后反光模式消失，条款保留但预计触发率趋零"}],"evidence_facts":{"affected_episodes":["EP-20261201-011","EP-20261201-012","EP-20261201-013"],"critical_segment_hits":["EP-20261201-013"],"worst_reflection_quality":0.282},"protocol":"各角色独立评审（互不可见），由质检主管综合分歧后决策","evidence":[{"episode_id":"EP-20261201-011","task_type":"抽屉取物","avg_tracking_quality":0.906,"reflection_segments":[{"t_start":3.0,"t_end":4.7,"min_quality":0.319,"overlapping_task_segments":["接近(非关键)"],"in_critical_segment":false}],"task_complete":true,"old_verdict":"合格","old_clause":"3.1/3.2/3.3/3.4","v2_expected":{"verdict":"需补采","clauses":["3.5"],"defect":"反光跟踪丢失","disposition":"局部补采反光段并更换哑光工装（依据4.3.2）","segment_defects":[{"clause":"3.5","name":"反光跟踪丢失","t_start":3.0,"t_end":4.7,"in_critical":false}]},"recheck":{"record_id":"RC-20261203-001","episode_id":"EP-20261201-011","original_verdict":"合格","original_clause":"3.1/3.2/3.3/3.4（V1.0）","revision_id":"REV-2026-001","new_verdict":"需补采","disposition":"局部补采反光段（3.0-4.7s）并更换哑光工装（依据4.3.2）","basis":"条款3.5：反光段最低跟踪质量0.319<0.50；反光段位于接近段（非关键），不触发4.3.1","checked_at":"2026-12-02T23:41:00+08:00","checked_by":"示教数据质检决策助手（智能体重判）","run_id":"agent3-rejudge-ep011","matches_acceptance":true}},{"episode_id":"EP-20261201-012","task_type":"抓取-圆柱工件入箱","avg_tracking_quality":0.906,"reflection_segments":[{"t_start":3.0,"t_end":4.7,"min_quality":0.312,"overlapping_task_segments":["接近(非关键)"],"in_critical_segment":false}],"task_complete":true,"old_verdict":"合格","old_clause":"3.1/3.2/3.3/3.4","v2_expected":{"verdict":"需补采","clauses":["3.5"],"defect":"反光跟踪丢失","disposition":"局部补采反光段并更换哑光工装（依据4.3.2）","segment_defects":[{"clause":"3.5","name":"反光跟踪丢失","t_start":3.0,"t_end":4.7,"in_critical":false}]},"recheck":null},{"episode_id":"EP-20261201-013","task_type":"抓取-方块工件入箱","avg_tracking_quality":0.91,"reflection_segments":[{"t_start":9.0,"t_end":10.5,"min_quality":0.282,"overlapping_task_segments":["抓取(关键)"],"in_critical_segment":true}],"task_complete":true,"old_verdict":"合格","old_clause":"3.1/3.2/3.3/3.4","v2_expected":{"verdict":"不合格","clauses":["3.5","4.3"],"defect":"反光跟踪丢失（关键段）","disposition":"整条重采（依据4.3.1）","segment_defects":[{"clause":"3.5","name":"反光跟踪丢失","t_start":9.0,"t_end":10.5,"in_critical":true}]},"recheck":{"record_id":"RC-20261203-002","episode_id":"EP-20261201-013","original_verdict":"合格","original_clause":"3.1/3.2/3.3/3.4（V1.0）","revision_id":"REV-2026-001","new_verdict":"不合格","disposition":"整条重采（依据4.3.1关键段保护）","basis":"条款3.5：反光段最低跟踪质量0.282<0.50；反光段位于抓取段（关键），触发4.3.1升级","checked_at":"2026-12-02T23:47:00+08:00","checked_by":"示教数据质检决策助手（智能体重判）","run_id":"agent3-rejudge-ep013","matches_acceptance":true}}],"control":{"episode_id":"EP-20261201-001","task_type":"抓取-方块工件入箱","v1_verdict":"合格","v2_verdict":"合格","note":"未命中反光条件，新旧规则判定一致（变更边界）"},"clauses":{"v1":{"id":"3.3","text":"全程手部跟踪质量均值 ≥ 0.80，且单次连续遮挡时长 ≤ 2.0 秒","coverage":"只看均值与连续遮挡，反光段骤降但均值达标时漏检"},"v2":{"id":"3.5","text":"反光标记段内手部跟踪质量 < 0.50 视为「反光跟踪丢失」，单独计","coverage":"与4.3关键段保护联动：关键段反光整条重采，非关键段局部补采"}},"acceptance":{"assertions":["条款3.5生效后，证据episode重判结果应发生变化（合格→需补采/不合格）","反光段落在关键段的证据episode应判【不合格】（依据规范4.3整条重采）","反光段仅在非关键段的证据episode应判【需补采】（局部补采）"],"verification":"重判上述episode并比对判定结果与断言预期"}},"EP11":{"episode_id":"EP-20261201-011","task_type":"抽屉取物","duration_s":24.0,"segments":[{"name":"接近","t_start":0.0,"t_end":8.0,"critical":false},{"name":"抓取","t_start":8.0,"t_end":12.0,"critical":true},{"name":"搬运","t_start":12.0,"t_end":20.0,"critical":false},{"name":"放置","t_start":20.0,"t_end":24.0,"critical":true}],"series":[{"t":0.0,"q":0.967},{"t":0.2,"q":0.943},{"t":0.4,"q":0.934},{"t":0.6,"q":0.938},{"t":0.8,"q":0.966},{"t":1.0,"q":0.934},{"t":1.2,"q":0.963},{"t":1.4,"q":0.961},{"t":1.6,"q":0.931},{"t":1.8,"q":0.961},{"t":2.0,"q":0.964},{"t":2.2,"q":0.932},{"t":2.4,"q":0.965},{"t":2.6,"q":0.951},{"t":2.8,"q":0.951},{"t":3.0,"q":0.332},{"t":3.2,"q":0.319},{"t":3.4,"q":0.328},{"t":3.6,"q":0.378},{"t":3.8,"q":0.335},{"t":4.0,"q":0.355},{"t":4.2,"q":0.419},{"t":4.4,"q":0.41},{"t":4.6,"q":0.417},{"t":4.8,"q":0.967},{"t":5.0,"q":0.959},{"t":5.2,"q":0.941},{"t":5.4,"q":0.965},{"t":5.6,"q":0.936},{"t":5.8,"q":0.958},{"t":6.0,"q":0.961},{"t":6.2,"q":0.933},{"t":6.4,"q":0.961},{"t":6.6,"q":0.96},{"t":6.8,"q":0.951},{"t":7.0,"q":0.944},{"t":7.2,"q":0.964},{"t":7.4,"q":0.97},{"t":7.6,"q":0.967},{"t":7.8,"q":0.935},{"t":8.0,"q":0.94},{"t":8.2,"q":0.957},{"t":8.4,"q":0.968},{"t":8.6,"q":0.964},{"t":8.8,"q":0.957},{"t":9.0,"q":0.938},{"t":9.2,"q":0.939},{"t":9.4,"q":0.957},{"t":9.6,"q":0.953},{"t":9.8,"q":0.945},{"t":10.0,"q":0.932},{"t":10.2,"q":0.964},{"t":10.4,"q":0.937},{"t":10.6,"q":0.945},{"t":10.8,"q":0.967},{"t":11.0,"q":0.948},{"t":11.2,"q":0.961},{"t":11.4,"q":0.946},{"t":11.6,"q":0.938},{"t":11.8,"q":0.934},{"t":12.0,"q":0.952},{"t":12.2,"q":0.944},{"t":12.4,"q":0.932},{"t":12.6,"q":0.955},{"t":12.8,"q":0.961},{"t":13.0,"q":0.962},{"t":13.2,"q":0.969},{"t":13.4,"q":0.968},{"t":13.6,"q":0.951},{"t":13.8,"q":0.936},{"t":14.0,"q":0.936},{"t":14.2,"q":0.958},{"t":14.4,"q":0.954},{"t":14.6,"q":0.939},{"t":14.8,"q":0.934},{"t":15.0,"q":0.942},{"t":15.2,"q":0.958},{"t":15.4,"q":0.95},{"t":15.6,"q":0.966},{"t":15.8,"q":0.946},{"t":16.0,"q":0.931},{"t":16.2,"q":0.941},{"t":16.4,"q":0.933},{"t":16.6,"q":0.944},{"t":16.8,"q":0.95},{"t":17.0,"q":0.949},{"t":17.2,"q":0.945},{"t":17.4,"q":0.935},{"t":17.6,"q":0.937},{"t":17.8,"q":0.958},{"t":18.0,"q":0.943},{"t":18.2,"q":0.968},{"t":18.4,"q":0.96},{"t":18.6,"q":0.951},{"t":18.8,"q":0.933},{"t":19.0,"q":0.947},{"t":19.2,"q":0.961},{"t":19.4,"q":0.936},{"t":19.6,"q":0.957},{"t":19.8,"q":0.938},{"t":20.0,"q":0.958},{"t":20.2,"q":0.963},{"t":20.4,"q":0.958},{"t":20.6,"q":0.954},{"t":20.8,"q":0.963},{"t":21.0,"q":0.935},{"t":21.2,"q":0.958},{"t":21.4,"q":0.967},{"t":21.6,"q":0.951},{"t":21.8,"q":0.935},{"t":22.0,"q":0.947},{"t":22.2,"q":0.961},{"t":22.4,"q":0.944},{"t":22.6,"q":0.932},{"t":22.8,"q":0.964},{"t":23.0,"q":0.953},{"t":23.2,"q":0.966},{"t":23.4,"q":0.946},{"t":23.6,"q":0.937},{"t":23.8,"q":0.931}]},"EP13":{"episode_id":"EP-20261201-013","task_type":"抓取-方块工件入箱","duration_s":24.0,"segments":[{"name":"接近","t_start":0.0,"t_end":8.0,"critical":false},{"name":"抓取","t_start":8.0,"t_end":12.0,"critical":true},{"name":"搬运","t_start":12.0,"t_end":20.0,"critical":false},{"name":"放置","t_start":20.0,"t_end":24.0,"critical":true}],"series":[{"t":0.0,"q":0.969},{"t":0.2,"q":0.966},{"t":0.4,"q":0.95},{"t":0.6,"q":0.943},{"t":0.8,"q":0.963},{"t":1.0,"q":0.957},{"t":1.2,"q":0.933},{"t":1.4,"q":0.941},{"t":1.6,"q":0.957},{"t":1.8,"q":0.967},{"t":2.0,"q":0.955},{"t":2.2,"q":0.95},{"t":2.4,"q":0.968},{"t":2.6,"q":0.957},{"t":2.8,"q":0.933},{"t":3.0,"q":0.938},{"t":3.2,"q":0.933},{"t":3.4,"q":0.963},{"t":3.6,"q":0.965},{"t":3.8,"q":0.954},{"t":4.0,"q":0.948},{"t":4.2,"q":0.946},{"t":4.4,"q":0.932},{"t":4.6,"q":0.94},{"t":4.8,"q":0.937},{"t":5.0,"q":0.959},{"t":5.2,"q":0.958},{"t":5.4,"q":0.944},{"t":5.6,"q":0.951},{"t":5.8,"q":0.944},{"t":6.0,"q":0.951},{"t":6.2,"q":0.965},{"t":6.4,"q":0.934},{"t":6.6,"q":0.951},{"t":6.8,"q":0.944},{"t":7.0,"q":0.942},{"t":7.2,"q":0.937},{"t":7.4,"q":0.94},{"t":7.6,"q":0.932},{"t":7.8,"q":0.947},{"t":8.0,"q":0.947},{"t":8.2,"q":0.936},{"t":8.4,"q":0.944},{"t":8.6,"q":0.945},{"t":8.8,"q":0.964},{"t":9.0,"q":0.329},{"t":9.2,"q":0.283},{"t":9.4,"q":0.301},{"t":9.6,"q":0.363},{"t":9.8,"q":0.364},{"t":10.0,"q":0.283},{"t":10.2,"q":0.372},{"t":10.4,"q":0.311},{"t":10.6,"q":0.949},{"t":10.8,"q":0.939},{"t":11.0,"q":0.974},{"t":11.2,"q":0.946},{"t":11.4,"q":0.97},{"t":11.6,"q":0.932},{"t":11.8,"q":0.951},{"t":12.0,"q":0.97},{"t":12.2,"q":0.954},{"t":12.4,"q":0.935},{"t":12.6,"q":0.954},{"t":12.8,"q":0.942},{"t":13.0,"q":0.964},{"t":13.2,"q":0.93},{"t":13.4,"q":0.952},{"t":13.6,"q":0.947},{"t":13.8,"q":0.948},{"t":14.0,"q":0.951},{"t":14.2,"q":0.975},{"t":14.4,"q":0.939},{"t":14.6,"q":0.958},{"t":14.8,"q":0.933},{"t":15.0,"q":0.945},{"t":15.2,"q":0.942},{"t":15.4,"q":0.968},{"t":15.6,"q":0.965},{"t":15.8,"q":0.951},{"t":16.0,"q":0.943},{"t":16.2,"q":0.97},{"t":16.4,"q":0.955},{"t":16.6,"q":0.937},{"t":16.8,"q":0.934},{"t":17.0,"q":0.931},{"t":17.2,"q":0.96},{"t":17.4,"q":0.936},{"t":17.6,"q":0.965},{"t":17.8,"q":0.969},{"t":18.0,"q":0.939},{"t":18.2,"q":0.959},{"t":18.4,"q":0.957},{"t":18.6,"q":0.946},{"t":18.8,"q":0.938},{"t":19.0,"q":0.937},{"t":19.2,"q":0.934},{"t":19.4,"q":0.951},{"t":19.6,"q":0.948},{"t":19.8,"q":0.947},{"t":20.0,"q":0.953},{"t":20.2,"q":0.964},{"t":20.4,"q":0.97},{"t":20.6,"q":0.956},{"t":20.8,"q":0.959},{"t":21.0,"q":0.95},{"t":21.2,"q":0.969},{"t":21.4,"q":0.966},{"t":21.6,"q":0.933},{"t":21.8,"q":0.958},{"t":22.0,"q":0.963},{"t":22.2,"q":0.963},{"t":22.4,"q":0.968},{"t":22.6,"q":0.936},{"t":22.8,"q":0.968},{"t":23.0,"q":0.953},{"t":23.2,"q":0.936},{"t":23.4,"q":0.953},{"t":23.6,"q":0.964},{"t":23.8,"q":0.962}]}};
+let TOKEN = '';
+async function apiGet(url) {
+  if (url.startsWith('/api/qc/evolution')) return SNAPSHOT.EVO;
+  if (url.includes('011')) return SNAPSHOT.EP11;
+  if (url.includes('013')) return SNAPSHOT.EP13;
+  throw new Error('离线版无此接口: ' + url);
+}
+
+/* ================= 流水线定义 ================= */
+const STEPS = [
+  { key: 'agent',  icon: '🤖', lbl: '智能体质检', hint: 'Nexent 对话' },
+  { key: 'found',  icon: '📉', lbl: '发现异常',   hint: '双样本时间轴' },
+  { key: 'review', icon: '👥', lbl: '评审会议',   hint: '三角色意见' },
+  { key: 'decide', icon: '✍️', lbl: '人工决策',   hint: '主管回执' },
+  { key: 'effect', icon: '✅', lbl: '规则生效',   hint: '本体 4→5' },
+  { key: 'verify', icon: '🔍', lbl: '重判验收',   hint: '旧判vs新判' },
+];
+let cur = 0;
+const pipe = document.getElementById('pipe');
+STEPS.forEach((s, i) => {
+  const d = document.createElement('div');
+  d.className = 'step' + (i === 0 ? ' active' : '');
+  d.onclick = () => go(i);
+  d.innerHTML = `<div class="dot">${s.icon}</div><div class="lbl">${s.lbl}</div><div class="hint">${s.hint}</div>`;
+  pipe.appendChild(d);
+  if (i < STEPS.length - 1) {
+    const a = document.createElement('div'); a.className = 'arrow'; a.textContent = '→'; pipe.appendChild(a);
+  }
+});
+document.getElementById('prevBtn').onclick = () => go(Math.max(0, cur - 1));
+document.getElementById('nextBtn').onclick = () => go(Math.min(STEPS.length - 1, cur + 1));
+
+function go(i) {
+  cur = i;
+  document.querySelectorAll('.step').forEach((el, j) => {
+    el.className = 'step' + (j === i ? ' active' : j < i ? ' done' : '');
+  });
+  document.getElementById('prevBtn').style.visibility = i === 0 ? 'hidden' : 'visible';
+  document.getElementById('nextBtn').style.visibility = i === STEPS.length - 1 ? 'hidden' : 'visible';
+  document.getElementById('stepInfo').textContent = `步骤 ${i + 1} / ${STEPS.length} · ${STEPS[i].lbl}`;
+  render(STEPS[i].key);
+}
+
+/* ================= 数据 ================= */
+let EVO = null, EP11 = null, EP13 = null;
+async function loadAll() {
+  try {
+    EVO = await apiGet('/api/qc/evolution?proposal_id=PROP-2026-001');
+    [EP11, EP13] = await Promise.all([
+      apiGet('/api/qc/episode/EP-20261201-011'),
+      apiGet('/api/qc/episode/EP-20261201-013'),
+    ]);
+    const confirmed = EVO.proposal && EVO.proposal.status === 'confirmed';
+    document.getElementById('propTag').textContent = confirmed ? '提案已生效' : '提案待质检主管确认';
+    document.getElementById('propTag').className = 'tag ' + (confirmed ? 'green' : 'orange');
+    const rev = (EVO.evolved.revisions || [])[0];
+    if (rev) { const t = document.getElementById('revTag'); t.style.display = ''; t.textContent = rev.revision_id + ' · 规范' + rev.spec_version; }
+    go(0);
+  } catch (e) {
+    document.getElementById('content').innerHTML = '<div class="err">数据加载失败：' + e.message + '<br>请确认 ops-platform(:8001) 已启动</div>';
+  }
+}
+
+/* ================= 各步骤渲染 ================= */
+const content = document.getElementById('content');
+function render(key) {
+  if (key === 'agent') return renderAgent();
+  if (key === 'found') return renderFound();
+  if (key === 'review') return renderReview();
+  if (key === 'decide') return renderDecide();
+  if (key === 'effect') return renderEffect();
+  if (key === 'verify') return renderVerify();
+}
+
+/* 步骤1：智能体对话（Nexent iframe） */
+function renderAgent() {
+  const phrases = [
+    '① 请对 EP-011 进行质检判定，并用知识库检索条款3.3的规范原文确认阈值',
+    '② 针对提案 PROP-2026-001，发起评审会议并给我分歧地图',
+    '③ 我是质检主管王工，确认将提案 PROP-2026-001 并入缺陷本体',
+    '④ 按决议验收断言，重判 EP-011 和 EP-013',
+  ];
+  content.innerHTML = `
+    <h2>① 智能体质检 —— 在 Nexent 平台对话完成全流程</h2>
+    <div class="desc">下方为 Nexent 平台的「示教数据质检决策助手」（agent_id=3）。点击话术可直接复制，粘贴到对话框按顺序演示四步闭环。</div>
+    <div class="phrases">${phrases.map(p => `<span class="phrase" onclick="navigator.clipboard.writeText(this.textContent);this.style.color='#389e0d'">${p}</span>`).join('')}</div>
+    <div style="border:1px dashed #d9d9d9;border-radius:10px;padding:34px 24px;text-align:center;background:#fafbfc">
+      <div style="font-size:34px;margin-bottom:10px">💬</div>
+      <div style="font-size:14px;font-weight:600;color:#555;margin-bottom:6px">此离线版为静态快照，智能体对话请在现场演示环境查看</div>
+      <div style="font-size:12px;color:#999;line-height:1.9">
+        现场演示环境：<code style="background:#f0f2f5;padding:1px 6px;border-radius:4px">http://&lt;服务器地址&gt;:8001/demo.html</code><br>
+        Nexent 对话页：<code style="background:#f0f2f5;padding:1px 6px;border-radius:4px">http://&lt;服务器地址&gt;:3000</code>（admin@opshub.cn / 123456）<br>
+        下面第 2–6 步的本体演进证据链与在线版完全一致（数据为演示当时实时快照）。
+      </div>
+    </div>`;
+  const cf = document.getElementById('chatFrame'); if (cf) cf.remove();
+}
+
+/* 步骤2：双样本时间轴（SVG 质量流） */
+function renderFound() {
+  const e11 = (EVO.evidence || []).find(e => e.episode_id.endsWith('-011'));
+  const e13 = (EVO.evidence || []).find(e => e.episode_id.endsWith('-013'));
+  content.innerHTML = `
+    <h2>② 发现异常 —— 两条示教的时间轴对比</h2>
+    <div class="desc">全程跟踪质量均值都 ≥0.80（旧规则判合格），但反光段质量骤降。差别在反光位置：EP-011 在非关键段，EP-013 在抓取关键段。</div>
+    <div class="legend">
+      <span><i style="background:#faad14;opacity:.5"></i>反光区间</span>
+      <span><i style="background:#1677ff;opacity:.15"></i>关键任务段（抓取/放置）</span>
+      <span><i style="background:#eb2f96"></i>跟踪质量流</span>
+      <span style="color:#faad14">- - 反光阈值 0.50</span>
+    </div>
+    <div class="charts">
+      <div class="chart-box">${chartSVG(EP11, e11, 'EP-011 抽屉取物', '反光 3.0–4.7s · 最低 0.319 · 非关键段')}</div>
+      <div class="chart-box">${chartSVG(EP13, e13, 'EP-013 抓取方块入箱', '反光 9.0–10.5s · 最低 0.282 · 关键段')}</div>
+    </div>`;
+}
+
+/* 简易 SVG 质量流图：反光区间黄色、关键段蓝色、最低点红点 */
+function chartSVG(ep, ev, title, sub) {
+  if (!ep || !ep.series) return '<div class="loading">数据缺失</div>';
+  const W = 520, H = 190, L = 34, R = 8, T = 10, B = 22;
+  const x = t => L + (t / 24) * (W - L - R);
+  const y = q => T + (1 - q) * (H - T - B);
+  const crit = (ep.segments || []).filter(s => s.critical);
+  const refl = (ev ? ev.reflection_segments : []) || [];
+  let s = `<svg viewBox="0 0 ${W} ${H}" style="width:100%">`;
+  crit.forEach(c => s += `<rect x="${x(c.t_start)}" y="${T}" width="${x(c.t_end) - x(c.t_start)}" height="${H - T - B}" fill="#1677ff" opacity="0.10"/>`);
+  refl.forEach(r => s += `<rect x="${x(r.t_start)}" y="${T}" width="${x(r.t_end) - x(r.t_start)}" height="${H - T - B}" fill="#faad14" opacity="0.38"/>`);
+  s += `<line x1="${L}" y1="${y(0.8)}" x2="${W - R}" y2="${y(0.8)}" stroke="#52c41a" stroke-dasharray="4 3" stroke-width="1"/>`;
+  s += `<line x1="${L}" y1="${y(0.5)}" x2="${W - R}" y2="${y(0.5)}" stroke="#faad14" stroke-dasharray="4 3" stroke-width="1"/>`;
+  s += `<text x="${W - R}" y="${y(0.8) - 3}" font-size="9" fill="#52c41a" text-anchor="end">均值阈值0.80</text>`;
+  s += `<text x="${W - R}" y="${y(0.5) - 3}" font-size="9" fill="#faad14" text-anchor="end">反光阈值0.50</text>`;
+  const pts = ep.series.map(p => `${x(p.t).toFixed(1)},${y(p.q).toFixed(1)}`).join(' ');
+  s += `<polyline points="${pts}" fill="none" stroke="#eb2f96" stroke-width="1.6"/>`;
+  const mn = ep.series.reduce((m, p) => (p.q < m.q ? p : m), ep.series[0]);
+  s += `<circle cx="${x(mn.t)}" cy="${y(mn.q)}" r="4" fill="#f5222d"/>`;
+  s += `<text x="${x(mn.t)}" y="${y(mn.q) - 7}" font-size="10" fill="#f5222d" text-anchor="middle">最低 ${mn.q}</text>`;
+  for (let t = 0; t <= 24; t += 4) s += `<text x="${x(t)}" y="${H - 6}" font-size="9" fill="#999" text-anchor="middle">${t}s</text>`;
+  s += '</svg>';
+  return `<div class="ct">${title}</div><div class="cs">${sub}</div>${s}`;
+}
+
+/* 步骤3：三角色评审 */
+function renderReview() {
+  const memos = EVO.memos || [];
+  content.innerHTML = `
+    <h2>③ 评审会议 —— 三角色独立意见（分歧地图）</h2>
+    <div class="desc">${EVO.protocol || ''}。意见由确定性代码从证据 episode 实测数据生成，非 LLM 编造。</div>
+    <div class="memos">${memos.map(m => `
+      <div class="memo">
+        <div class="role"><span>${m.role}</span>
+          <span class="tag ${m.stance === '支持' ? 'green' : 'blue'}">${m.stance}</span></div>
+        <ul>${m.key_points.slice(0, 2).map(k => `<li>${k}</li>`).join('')}</ul>
+        <div class="risk">⚠ ${m.risk}</div>
+      </div>`).join('')}
+    </div>
+    <div class="diverge">分歧点：阈值 0.50 是否偏严（建议试运行一个月）· 是否给采集端过渡期 · 历史样本全量复检还是只标记 —— 由质检主管裁决。</div>`;
+}
+
+/* 步骤4：主管回执 */
+function renderDecide() {
+  const p = (EVO.evolved && EVO.evolved.proposal) || null;
+  const rev = ((EVO.evolved || {}).revisions || [])[0] || null;
+  const confirmed = EVO.proposal && EVO.proposal.status === 'confirmed';
+  content.innerHTML = `
+    <h2>④ 人工决策 —— 质检主管回执</h2>
+    <div class="desc">人机协同的关键一步：规则变更必须人工授权。${confirmed ? '当前提案已生效。' : '当前运行态为待审（演示中由智能体确认后生效），下方为决议回放。'}</div>
+    ${p ? `<div class="receipt"><table>
+      <tr><td class="k">批准人</td><td><b>${p.reviewed_by}</b>（质检主管）</td></tr>
+      <tr><td class="k">批准时间</td><td>${p.reviewed_at}</td></tr>
+      <tr><td class="k">生效修订</td><td>${rev ? rev.revision_id + ' · 条款' + rev.clause + ' · 规范' + rev.spec_version + ' · 生效 ' + rev.effective_at : '-'}</td></tr>
+      <tr><td class="k">决议原文</td><td>${p.review_comment}</td></tr>
+    </table></div>` : '<div class="err">暂无回执（提案待人工确认）</div>'}
+    <div class="note">回执只采录实际批准事项；未被写入决议的角色建议（全量复检、过渡期）保留为评审意见。</div>`;
+}
+
+/* 步骤5：规则生效 */
+function renderEffect() {
+  const before = (EVO.evolved && EVO.evolved.defect_types ? EVO.evolved.defect_types : []).filter(d => d.id !== 'DT-05');
+  const prop = EVO.proposal || {};
+  content.innerHTML = `
+    <h2>⑤ 规则生效 —— 缺陷本体 4 → 5 种</h2>
+    <div class="desc">新缺陷类型 DT-05 并入本体，判定规则随之进化；后续新采集数据直接按 V2 口径质检。</div>
+    <div class="chips">
+      ${before.map(d => `<span class="chip on">${d.id} ${d.name}（条款${d.clause}）</span>`).join('')}
+      <span style="color:#999">＋</span>
+      <span class="chip new">DT-05 ${prop.name || '反光跟踪丢失'}（条款${prop.suggested_clause || '3.5'}）</span>
+    </div>
+    <div class="clause"><b>新增条款 3.5</b>：反光标记段内手部跟踪质量 &lt; 0.50 视为「反光跟踪丢失」，单独计。</div>
+    <div class="clause"><b>联动条款 4.3 关键段保护</b>：关键段（抓取/放置）出现反光 → 不合格整条重采；非关键段反光 → 需补采（局部补采 + 更换哑光工装）。</div>`;
+}
+
+/* 步骤6：重判验收 */
+function renderVerify() {
+  const evs = EVO.evidence || [];
+  const ctl = EVO.control;
+  const vTag = v => `<span class="v ${v === '合格' ? 'pass' : v === '需补采' ? 're' : 'fail'}">${v}</span>`;
+  content.innerHTML = `
+    <h2>⑥ 重判验收 —— 同一数据，判定随规则进化而改变</h2>
+    <div class="desc">新条款生效后重判证据样本，与决议验收断言比对；无复检记录的如实显示"待复检"。</div>
+    <table class="vt">
+      <tr><th>样本</th><th>旧判定（V1）</th><th>决议预期（V2）</th><th>实际重判</th><th>验收</th></tr>
+      ${evs.map(e => {
+        const rc = e.recheck;
+        const ok = rc && rc.new_verdict === e.v2_expected.verdict;
+        return `<tr>
+          <td><b>${e.episode_id.slice(-3)}</b></td>
+          <td>${vTag(e.old_verdict)}</td>
+          <td>${vTag(e.v2_expected.verdict)}</td>
+          <td>${rc ? vTag(rc.new_verdict) : '<span class="v wait">待复检</span>'}</td>
+          <td>${!rc ? '<span class="v wait">—</span>' : ok ? '<span class="v pass">✓ 验收通过</span>' : '<span class="v fail">与预期不符</span>'}</td>
+        </tr>`;
+      }).join('')}
+    </table>
+    ${ctl ? `<div class="ok-line">变更边界对照：${ctl.episode_id} 未命中反光条件，新旧规则判定均为【${ctl.v1_verdict}】—— 规则变更只影响命中的模式。</div>` : ''}`;
+}
+
+loadAll();
+</script>
+</body>
+</html>
