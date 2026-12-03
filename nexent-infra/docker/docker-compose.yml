@@ -1,0 +1,105 @@
+# Docker Compose deployment for the embodied-qc-agent stack.
+# Use when the host has Docker (see detect_env.sh -> runtime_mode=docker-compose).
+# Nexent backend/frontend images: nexentofficial/nexent-* v2.9.0 (Docker Hub).
+# ops-platform runs from source with a Python image; adjust build context as needed.
+#
+# Usage:
+#   cp ../env/nexent.env.example ../env/nexent.env  # fill secrets
+#   docker compose --env-file ../env/nexent.env up -d
+#   docker compose ps
+
+name: embodied-qc-agent
+
+services:
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-root}
+      POSTGRES_PASSWORD: ${NEXENT_POSTGRES_PASSWORD:?set in nexent.env}
+      POSTGRES_DB: ${POSTGRES_DB:-nexent}
+      LANG: C.UTF-8
+    ports: ["5434:5432"]
+    volumes: [pg_data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-root}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  elasticsearch:
+    image: elasticsearch:8.17.4
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: -Xms1g -Xmx1g
+    ports: ["9210:9200"]
+    volumes: [es_data:/usr/share/elasticsearch/data]
+
+  redis:
+    image: redis:7
+    ports: ["6379:6379"]
+    volumes: [redis_data:/data]
+
+  minio:
+    image: minio/minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:?set in nexent.env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set in nexent.env}
+    ports: ["9010:9000", "9011:9001"]
+    volumes: [minio_data:/data]
+
+  nexent-config:
+    image: nexentofficial/nexent-config:v2.9.0
+    env_file: [../env/nexent.env]
+    environment: {NEXENT_SQL_STARTUP_MODE: migrate, NEXENT_SQL_SKIP_IF_CURRENT: "true"}
+    ports: ["5010:5010"]
+    depends_on: {postgres: {condition: service_healthy}, elasticsearch: {condition: service_started}, redis: {condition: service_started}, minio: {condition: service_started}}
+
+  nexent-runtime:
+    image: nexentofficial/nexent-runtime:v2.9.0
+    env_file: [../env/nexent.env]
+    ports: ["5014:5014"]
+    depends_on: [nexent-config]
+
+  nexent-mcp:
+    image: nexentofficial/nexent-mcp:v2.9.0
+    env_file: [../env/nexent.env]
+    ports: ["5011:5011"]
+    depends_on: [nexent-config]
+
+  nexent-data-process:
+    image: nexentofficial/nexent-data-process:v2.9.0
+    env_file: [../env/nexent.env]
+    ports: ["5012:5012"]
+    depends_on: [nexent-config]
+
+  nexent-gateway:
+    image: nexentofficial/nexent-gateway:v2.9.0
+    env_file: [../env/nexent.env]
+    ports: ["5013:5013"]
+    depends_on: [nexent-config]
+
+  nexent-frontend:
+    image: nexentofficial/nexent-frontend:v2.9.0
+    environment: {NEXT_PUBLIC_API_URL: "http://localhost:5013"}
+    ports: ["3000:3000"]
+    depends_on: [nexent-gateway]
+
+  ops-platform:
+    # MCP tool host (35 tools incl. 9 QC tools). Build from the ops-platform source dir.
+    build: {context: ../../ops-platform, dockerfile: docker/Dockerfile}
+    environment:
+      EMBODIED_QC_DATA: /data/embodied-qc
+      PLATFORM_ALLOW_MUTATING: "1"
+      PLATFORM_MUTATING_CONFIRMATION: I_UNDERSTAND_MUTATING_TOOLS_RUN_SUBPROCESS
+    volumes:
+      - ../../embodied-qc:/data/embodied-qc:ro
+    ports: ["8001:8001", "8765:8765"]
+    depends_on: [nexent-gateway]
+
+volumes:
+  pg_data:
+  es_data:
+  redis_data:
+  minio_data:

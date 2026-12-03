@@ -81,6 +81,21 @@ cd embodied-qc && python scripts/gen_dataset.py
 | ⑥ 可复用Skill模板 | 质检决策模板（迁移指南见 SKILL.md） |
 | ⑦ Nexent平台运行 | 智能体全流程在 Nexent 创建/编排/执行 |
 
+## 模型接入（7个全部连通，华为云 ModelArts API）
+
+| 模型 | 类型 | 用途 |
+|---|---|---|
+| DeepSeek-V4.1-Flash | LLM | 智能体主模型（CodeAct 协议兼容性最佳） |
+| 盘古2.1-Pro / 盘古2.0-Pro / 盘古2.0-Flash | LLM | 备选（注：盘古系列用特殊token发工具调用，与CodeAct文本协议不兼容，已实测记录） |
+| GLM-5.2 / GLM-5.3 | LLM | 备选 |
+| BGE-M3 | Embedding | 知识库向量化检索 |
+
+## 平台适配
+
+- `nexent-infra/scripts/detect_env.sh`：自动探测平台 profile（ascend-npu / cuda-gpu / cpu-generic × docker-compose / native-root / native-nonroot）并给出部署路径建议
+- `nexent-infra/scripts/start_all.sh`：原生部署一键启动（12项服务健康检查）
+- `nexent-infra/docker/docker-compose.yml`：Docker 环境一键部署（Nexent 官方镜像 + ops-platform 源码构建）
+
 ## License
 
 MIT
