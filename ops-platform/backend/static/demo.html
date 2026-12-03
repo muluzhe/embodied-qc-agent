@@ -212,7 +212,10 @@ function renderAgent() {
     <h2>① 智能体质检 —— 在 Nexent 平台对话完成全流程</h2>
     <div class="desc">下方为 Nexent 平台的「示教数据质检决策助手」（agent_id=3）。点击话术可直接复制，粘贴到对话框按顺序演示四步闭环。</div>
     <div class="phrases">${phrases.map(p => `<span class="phrase" onclick="navigator.clipboard.writeText(this.textContent);this.style.color='#389e0d'">${p}</span>`).join('')}</div>
-    <iframe id="chatFrame" src="http://localhost:3000/zh/newchat?agent_id=3" allow="clipboard-write"></iframe>`;
+    <iframe id="chatFrame" src="" allow="clipboard-write"></iframe>`;
+  // 跨环境适配：Nexent 前端与演示页同机部署，按当前访问主机名拼接（IP/域名/localhost 均可）
+  document.getElementById('chatFrame').src =
+    `http://${window.location.hostname}:3000/zh/newchat?agent_id=3`;
 }
 
 /* 步骤2：双样本时间轴（SVG 质量流） */
