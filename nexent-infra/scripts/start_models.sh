@@ -6,7 +6,7 @@ set -uo pipefail
 
 BASE=/home/ma-user/work/nexent-infra
 source "$BASE/env/nexent.env"
-# Clean polluted LD_LIBRARY_PATH (TRAE agent ships an old libstdc++), then add
+# Clean polluted LD_LIBRARY_PATH (some preinstalled agent tools ship an old libstdc++), then add
 # CANN runtime paths and the conda env's newer libstdc++ (system one lacks CXXABI_1.3.15).
 unset LD_LIBRARY_PATH LD_PRELOAD
 source /usr/local/Ascend/ascend-toolkit/set_env.sh 2>/dev/null || true

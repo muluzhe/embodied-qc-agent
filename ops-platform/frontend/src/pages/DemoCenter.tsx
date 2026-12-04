@@ -62,15 +62,17 @@ const DemoCenter: React.FC = () => {
 
       {/* 辅助入口 */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 12, marginTop: 12 }}>
-        <Card size="small" title="独立演示页" styles={{ body: { padding: 14 } }}>
+        <Card size="small" title="进化质检台快捷入口" styles={{ body: { padding: 14 } }}>
           <Paragraph type="secondary" style={{ fontSize: 12, lineHeight: 1.8, marginBottom: 10 }}>
-            不进入平台即可演示的六步流水线版本，支持在线实时数据与离线快照两种形态。
+            六步进化流程与 Nexent 实时对话在同一页面：左侧目录切换步骤，也可直接打开对话工作区。
           </Paragraph>
           <Space wrap>
-            <Button size="small" onClick={() => window.open('/demo.html?proposal=PROP-2026-001', '_blank')}>
-              在线演示页<ExportOutlined />
+            <Button size="small" type="primary" onClick={() => navigate('/qc-evolution')}>
+              打开全流程<ArrowRightOutlined />
             </Button>
-            <Button size="small" onClick={() => window.open('/demo-offline.html', '_blank')}>离线快照版</Button>
+            <Button size="small" onClick={() => navigate('/qc-evolution?step=7')}>
+              Nexent 实时对话<ExportOutlined />
+            </Button>
           </Space>
         </Card>
 

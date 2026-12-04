@@ -110,7 +110,7 @@ verify_all() {
     echo "  Nexent：http://localhost:3000  (admin@opshub.cn / 123456)"
     echo "  ops：http://localhost:8001      (admin / 123456)"
     echo ""
-    echo "  ※ 若通过 Trae/SSH 端口转发访问：服务重启后转发隧道可能失效，"
+    echo "  ※ 若通过端口转发 / SSH 隧道访问：服务重启后转发隧道可能失效，"
     echo "    请在端口面板重新连接 3000 / 8001（或重开 ssh -L 隧道）。"
     return 0
   else

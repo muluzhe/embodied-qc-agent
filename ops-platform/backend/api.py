@@ -19,7 +19,7 @@ from config.path_config import _PROJECT_ROOT as PROJECT_ROOT
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect, Depends, HTTPException, UploadFile, File, Form, Body
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, FileResponse, StreamingResponse, Response
+from fastapi.responses import JSONResponse, FileResponse, StreamingResponse, Response, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
@@ -5135,12 +5135,15 @@ async def qc_evolution(proposal_id: str = "PROP-2026-001"):
 
 
 @app.get("/demo.html")
-async def qc_demo_page():
-    """独立演示页（单文件 HTML，脱离平台 React 应用；页面内自行登录调 API）。"""
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "demo.html")
-    if os.path.isfile(path):
-        return FileResponse(path, headers={"Cache-Control": "no-cache"})
-    return JSONResponse({"error": "demo.html not found"}, status_code=404)
+async def qc_demo_page(request: Request):
+    """兼容入口：/demo.html 统一重定向到进化质检台（保留 step 参数）。
+
+    历史链接（如 /demo.html?proposal=PROP-2026-001&step=1）不再渲染旧版演示页，
+    与 /qc-evolution 使用同一套功能页面，避免两套 UI 分叉。
+    """
+    step = request.query_params.get("step")
+    target = "/qc-evolution" + (f"?step={step}" if step else "")
+    return RedirectResponse(url=target, status_code=302)
 
 
 @app.get("/demo-offline.html")
