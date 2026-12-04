@@ -1,63 +1,88 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Button, Card, Space, Tag, Typography } from 'antd';
-import { ArrowRightOutlined, LinkOutlined } from '@ant-design/icons';
+import { ArrowRightOutlined, ExportOutlined, PlayCircleOutlined, RobotOutlined } from '@ant-design/icons';
+import { useNavigate } from 'react-router-dom';
+import client from '../api/client';
 
-const { Title, Text } = Typography;
+const { Title, Text, Paragraph } = Typography;
 
 /**
- * 质检演示中心 —— 平台内的「质检决策与规则演进」入口卡。
+ * 质检决策中心 —— 平台内的介绍窗口 + 功能页面入口。
  *
- * 只呈现最近一次规则变化：缺陷名称、来自记录的状态、一句业务结果，
- * 点击直达独立演进详情页（/demo.html?proposal=PROP-2026-001，深链接可复制、刷新保持同一案例）。
- * 详细演示在独立展示页（单文件 HTML，脱离平台 React 应用）。
+ * 功能页面：/qc-evolution「进化质检台」（左侧目录切换六步，真实数据 + Nexent 运行底座）
+ * 独立演示：/demo.html（可脱离平台直接演示）
  */
 const DemoCenter: React.FC = () => {
-  const detailUrl = `${window.location.origin}/demo.html?proposal=PROP-2026-001`;
-  const openDetail = () => window.open(detailUrl, '_blank');
-  const copyLink = () => {
-    navigator.clipboard?.writeText(detailUrl);
-  };
+  const navigate = useNavigate();
+  const [runtime, setRuntime] = useState<any>(null);
+
+  useEffect(() => {
+    client.get('/qc/runtime').then((r) => setRuntime(r.data)).catch(() => setRuntime(null));
+  }, []);
+
+  const nexentOnline = !!runtime?.nexent?.online;
 
   return (
-    <div style={{ padding: 4, maxWidth: 980 }}>
-      <Title level={4} style={{ marginBottom: 4 }}>质检决策与规则演进</Title>
-      <Text type="secondary">
-        人形机器人遥操作示教数据入库前的质检与补采决策 · 智能体运行底座：华为 ModelEngine Nexent
-      </Text>
+    <div style={{ maxWidth: 1040 }}>
+      <Space direction="vertical" size={2}>
+        <Title level={4} style={{ marginBottom: 0 }}>质检决策中心</Title>
+        <Text type="secondary">
+          面向人形机器人遥操作示教数据的可进化质检决策助手 · 智能体运行底座：华为 ModelEngine Nexent
+        </Text>
+      </Space>
 
-      <Card size="small" style={{ marginTop: 16 }}
-        title={<Space><Tag color="purple">最近一次规则变化</Tag></Space>}
-        extra={
-          <Space>
-            <Button size="small" type="text" icon={<LinkOutlined />} onClick={copyLink}>复制详情地址</Button>
-            <Button size="small" type="primary" onClick={openDetail}>查看智能体演进详情<ArrowRightOutlined /></Button>
-          </Space>
-        }>
-        <Space direction="vertical" size={6} style={{ width: '100%' }}>
-          <Space size={12} wrap>
-            <Text strong>反光跟踪丢失（DT-05 / 条款 3.5）</Text>
-            <Tag color="green">已生效</Tag>
-            <Tag>PROP-2026-001 · REV-2026-001</Tag>
-          </Space>
-          <Text style={{ fontSize: 13 }}>
-            3 条示教中发现反光片段跟踪质量骤降而全程均值达标；新增条款区分局部补采与整条重采——
-            非关键段反光判需补采（EP-011），关键段反光判不合格整条重采（EP-013）。
-          </Text>
-          <Text type="secondary" style={{ fontSize: 12 }}>
-            详情页按六步组织：智能体质检 → 发现异常 → 提案评审 → 人工决策 → 规则生效 → 重判验收，
-            每步可下钻至证据时间窗、主管回执与复检记录。
-          </Text>
-          <Space size={16} style={{ marginTop: 4 }}>
-            <Text type="secondary" style={{ fontSize: 12 }}>在线（实时运行）：<a onClick={openDetail}>{detailUrl}</a></Text>
-            <Text type="secondary" style={{ fontSize: 12 }}>
-              公网（快照回放）：
-              <a href="https://muluzhe.github.io/embodied-qc-agent/" target="_blank" rel="noreferrer">
-                muluzhe.github.io/embodied-qc-agent
-              </a>
-            </Text>
-          </Space>
-        </Space>
+      {/* 主入口：进化质检台 */}
+      <Card
+        style={{ marginTop: 16, borderColor: 'rgba(8,145,178,.35)', background: 'linear-gradient(135deg, rgba(8,145,178,.05), rgba(5,150,105,.04))' }}
+        styles={{ body: { padding: 20 } }}
+      >
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'center' }}>
+          <div style={{ flex: 1, minWidth: 280 }}>
+            <Space size={8} wrap>
+              <Tag color="cyan" style={{ marginRight: 0 }}>功能页面</Tag>
+              <span style={{ fontSize: 16, fontWeight: 700 }}>进化质检台</span>
+              <Tag color={nexentOnline ? 'green' : 'default'}>
+                {nexentOnline ? 'Nexent Agent 在线' : 'Nexent 状态待检测'}
+              </Tag>
+            </Space>
+            <Paragraph type="secondary" style={{ margin: '8px 0 0', fontSize: 12.5, lineHeight: 1.8 }}>
+              左侧目录切换六步：智能体质检 → 发现异常 → 提案评审 → 人工决策 → 规则生效 → 重判验收。
+              每一步展示"输入 / 处理 / 产出"，并直连 ops-platform 真实证据链与 Nexent 智能体（Agent #3）。
+            </Paragraph>
+            <Space size={16} style={{ marginTop: 10, fontSize: 12 }} wrap>
+              <Text type="secondary"><RobotOutlined /> Agent #{runtime?.nexent?.agent_id ?? 3} · {runtime?.nexent?.model || 'DeepSeek-V4.1-Flash'}</Text>
+              <Text type="secondary">MCP 工具 {runtime?.nexent?.tool_count ?? 9} 个 · 嵌入 {runtime?.nexent?.embedding || 'BGE-M3'}</Text>
+            </Space>
+          </div>
+          <Button type="primary" size="large" icon={<PlayCircleOutlined />} onClick={() => navigate('/qc-evolution')}>
+            进入进化质检台<ArrowRightOutlined />
+          </Button>
+        </div>
       </Card>
+
+      {/* 辅助入口 */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 12, marginTop: 12 }}>
+        <Card size="small" title="独立演示页" styles={{ body: { padding: 14 } }}>
+          <Paragraph type="secondary" style={{ fontSize: 12, lineHeight: 1.8, marginBottom: 10 }}>
+            不进入平台即可演示的六步流水线版本，支持在线实时数据与离线快照两种形态。
+          </Paragraph>
+          <Space wrap>
+            <Button size="small" onClick={() => window.open('/demo.html?proposal=PROP-2026-001', '_blank')}>
+              在线演示页<ExportOutlined />
+            </Button>
+            <Button size="small" onClick={() => window.open('/demo-offline.html', '_blank')}>离线快照版</Button>
+          </Space>
+        </Card>
+
+        <Card size="small" title="公网展示站" styles={{ body: { padding: 14 } }}>
+          <Paragraph type="secondary" style={{ fontSize: 12, lineHeight: 1.8, marginBottom: 10 }}>
+            深色工业科技风项目展示页（GitHub Pages），适合评审远程访问与投屏介绍。
+          </Paragraph>
+          <Button size="small" onClick={() => window.open('https://muluzhe.github.io/embodied-qc-agent/', '_blank')}>
+            打开展示站<ExportOutlined />
+          </Button>
+        </Card>
+      </div>
     </div>
   );
 };

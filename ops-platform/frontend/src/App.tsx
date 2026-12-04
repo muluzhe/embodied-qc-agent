@@ -71,6 +71,7 @@ import ServerManager from './pages/ServerManager';
 import ComputeManage from './pages/ComputeManage';
 import AnnotatePK from './pages/AnnotatePK';
 import DemoCenter from './pages/DemoCenter';
+import EvolutionConsole from './pages/EvolutionConsole';
 import { isAuthenticated, logout, isAdmin, getLevel, getDisplayName } from './api/auth';
 import { DeviceProvider } from './device/DeviceContext';
 
@@ -135,7 +136,8 @@ const sections: SectionConfig[] = [
       { key: 'compat', title: '兼容矩阵', description: '兼容性查询', icon: <DeploymentUnitOutlined />, path: '/compat' },
       { key: 'tools', title: '工具目录', description: '常用工具', icon: <ToolOutlined />, path: '/tools' },
       { key: 'annotate-pk', title: '标注PK台', description: '人机标注对比', icon: <ThunderboltOutlined />, path: '/annotate-pk' },
-      { key: 'qc-demo', title: '质检演示中心', description: '独立演示页入口·可进化闭环', icon: <PlayCircleOutlined />, path: '/qc-demo' },
+      { key: 'qc-demo', title: '质检决策中心', description: '进化质检台入口·可进化闭环', icon: <PlayCircleOutlined />, path: '/qc-demo' },
+      { key: 'qc-evolution', title: '进化质检台', description: '六步目录·Nexent 决策证据', icon: <ExperimentOutlined />, path: '/qc-evolution' },
     ],
   },
   {
@@ -395,6 +397,7 @@ const AppShell: React.FC<AppShellProps> = ({ isDark, toggleTheme }) => {
               ))}
               <Route path="/monitor" element={<PageWrapper><Monitor /></PageWrapper>} />
               <Route path="/qc-demo" element={<PageWrapper><DemoCenter /></PageWrapper>} />
+              <Route path="/qc-evolution" element={<PageWrapper><EvolutionConsole /></PageWrapper>} />
               <Route path="/" element={<Navigate to="/panel/func" replace />} />
               <Route path="/operator" element={<PageWrapper><Operator /></PageWrapper>} />
               <Route path="/yolo" element={<PageWrapper><YoloDemo /></PageWrapper>} />

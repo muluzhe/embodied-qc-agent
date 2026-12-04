@@ -5153,6 +5153,53 @@ async def qc_demo_offline_page():
     return JSONResponse({"error": "demo-offline.html not found"}, status_code=404)
 
 
+@app.get("/api/qc/runtime")
+async def qc_runtime():
+    """进化质检台运行状态：Nexent 智能体底座 + ops-platform 数据源。
+
+    Nexent 服务连通性用本地端口探测（不依赖外部网络），
+    返回的 agent 元信息与 Nexent 平台内实际配置一致（agent_id=3 示教数据质检决策助手）。
+    """
+    import socket
+
+    def probe(port: int) -> bool:
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=0.8):
+                return True
+        except Exception:
+            return False
+
+    nexent_services = {
+        "config(5010)": probe(5010),
+        "mcp(5011)": probe(5011),
+        "data_process(5012)": probe(5012),
+        "gateway(5013)": probe(5013),
+        "runtime(5014)": probe(5014),
+        "frontend(3000)": probe(3000),
+    }
+    return {
+        "nexent": {
+            "product": "华为 ModelEngine Nexent",
+            "agent_id": 3,
+            "agent_name": "示教数据质检决策助手",
+            "model": "DeepSeek-V4.1-Flash",
+            "embedding": "BGE-M3",
+            "tool_count": 9,
+            "skill": "teach_data_qc_assistant",
+            "gateway": "http://localhost:5013",
+            "chat_url": "/zh/newchat?agent_id=3",
+            "services": nexent_services,
+            "online": nexent_services["gateway(5013)"] and nexent_services["runtime(5014)"],
+        },
+        "ops": {
+            "role": "工具服务与可视化宿主",
+            "qc_api": "/api/qc/evolution",
+            "data_root": _QC_DATA,
+            "episodes": 30,
+        },
+    }
+
+
 @app.get("/{full_path:path}")
 async def spa_fallback(full_path: str, request: Request):
     if full_path.startswith("api/") or full_path.startswith("ws/"):
