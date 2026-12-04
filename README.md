@@ -3,6 +3,8 @@
 基于**华为 ModelEngine Nexent** 的**可进化决策智能体**：面向人形机器人遥操作示教数据采集工厂的质检决策助手。
 第十一届华为ICT大赛创新赛·赛题3作品。
 
+> **展示站（GitHub Pages）**：https://muluzhe.github.io/embodied-qc-agent/ · 站点源码见 `site/`
+
 ## 场景与核心能力
 
 人形机器人遥操作示教（Teleoperation）是具身智能数据采集的核心环节。本作品在 Nexent 平台上构建质检决策智能体：
@@ -25,7 +27,7 @@ ops-platform（MCP 工具宿主，35 工具，含 9 个质检工具）
   ├─ qc_history / ontology_status / list_proposals
   └─ collect_review_memos（评审会议）/ confirm_proposal（人工决策，双重授权）
         │
-数据：embodied-qc/data/（15条episode、缺陷本体、质检台账、规范V1/V2）
+数据：embodied-qc/data/（30条episode、缺陷本体、质检台账、复检记录、规范V1/V2）
 ```
 
 ## 目录结构
