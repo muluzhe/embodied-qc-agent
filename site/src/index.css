@@ -24,6 +24,7 @@ body {
 .app-bg {
   position: relative;
   min-height: 100vh;
+  overflow-x: clip;
   background-image: radial-gradient(circle, rgba(255, 255, 255, 0.055) 1px, transparent 1px);
   background-size: 22px 22px;
   background-position: -11px -11px;
