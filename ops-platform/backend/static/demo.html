@@ -218,12 +218,12 @@ async function apiGet(url) {
 
 /* ============ 流水线 ============ */
 const STEPS = [
-  { lb: '智能体质检', sb: '取证与现行结论' },
-  { lb: '发现异常',   sb: '共用时间轴' },
-  { lb: '提案评审',   sb: '三视角分歧表' },
-  { lb: '人工决策',   sb: '主管回执' },
-  { lb: '规则生效',   sb: '新旧规则对照' },
-  { lb: '重判验收',   sb: '原判vs复检' },
+  { lb: '智能体质检', sb: '产物：判定报告' },
+  { lb: '发现异常',   sb: '产物：双时间轴' },
+  { lb: '提案评审',   sb: '产物：分歧表' },
+  { lb: '人工决策',   sb: '产物：主管回执' },
+  { lb: '规则生效',   sb: '产物：新旧规则' },
+  { lb: '重判验收',   sb: '产物：复检对照' },
 ];
 let cur = 0;
 const pipe = document.getElementById('pipe');
@@ -299,20 +299,22 @@ function renderHero() {
     card(e11, '抽屉取物', false) + card(e13, '抓取方块入箱', true);
 }
 
-/* ============ SVG 图（②步核心：质量曲线 + 关节轨迹联动） ============ */
+/* ============ SVG 图（②步核心：质量曲线 + 关节轨迹联动，支持 scrub 拖动） ============ */
 function qualitySVG(ep, refl, opts) {
   const W = 560, H = 210, L = 40, R = 10, T = 14, B = 26;
   const x = t => L + (t / 24) * (W - L - R);
   const y = q => T + (1 - q) * (H - T - B);
   const crit = (ep.segments || []).filter(s => s.critical);
   const mn = ep.series.reduce((m, p) => (p.q < m.q ? p : m), ep.series[0]);
-  let s = `<svg viewBox="0 0 ${W} ${H}" style="width:100%" data-qa="1">`;
+  let s = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;touch-action:none" data-qa="1">`;
   s += `<defs><pattern id="crt${opts.uid}" width="8" height="8" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
         <rect width="8" height="8" fill="#eaf3f4"/><line x1="0" y1="0" x2="0" y2="8" stroke="#cfe0e2" stroke-width="2.5"/></pattern></defs>`;
   crit.forEach(c => s += `<rect x="${x(c.t_start)}" y="${T}" width="${x(c.t_end) - x(c.t_start)}" height="${H - T - B}" fill="url(#crt${opts.uid})"/>`);
   crit.forEach(c => s += `<text x="${(x(c.t_start) + x(c.t_end)) / 2}" y="${T + 11}" font-size="10" fill="#0a5c64" text-anchor="middle" font-weight="600">${c.name}·关键</text>`);
-  s += `<rect x="${x(refl.t_start)}" y="${T}" width="${x(refl.t_end) - x(refl.t_start)}" height="${H - T - B}" fill="#f5a623" opacity="0.42"/>`;
-  s += `<text x="${(x(refl.t_start) + x(refl.t_end)) / 2}" y="${H - 8}" font-size="10.5" fill="#b97a10" text-anchor="middle" font-weight="700">反光 ${refl.t_start}–${refl.t_end}s</text>`;
+  if (refl) {
+    s += `<rect x="${x(refl.t_start)}" y="${T}" width="${x(refl.t_end) - x(refl.t_start)}" height="${H - T - B}" fill="#f5a623" opacity="0.42"/>`;
+    s += `<text x="${(x(refl.t_start) + x(refl.t_end)) / 2}" y="${H - 8}" font-size="10.5" fill="#b97a10" text-anchor="middle" font-weight="700">反光 ${refl.t_start}–${refl.t_end}s</text>`;
+  }
   s += `<line x1="${L}" y1="${y(0.80)}" x2="${W - R}" y2="${y(0.80)}" stroke="#2e8b57" stroke-dasharray="5 4" stroke-width="1.2"/>`;
   s += `<text x="${W - R}" y="${y(0.80) - 4}" font-size="10.5" fill="#2e8b57" text-anchor="end">全程均值阈值 0.80</text>`;
   s += `<line x1="${L}" y1="${y(0.50)}" x2="${W - R}" y2="${y(0.50)}" stroke="#f5a623" stroke-dasharray="5 4" stroke-width="1.2"/>`;
@@ -332,27 +334,118 @@ function trajSVG(ep) {
   const all = ep.series.flatMap(p => keys.map(k => p[k]));
   const lo = Math.min(...all) - 5, hi = Math.max(...all) + 5;
   const y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
-  let s = `<svg viewBox="0 0 ${W} ${H}" style="width:100%" data-qa="1">`;
+  let s = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;touch-action:none" data-qa="1">`;
   keys.forEach((k, i) => s += `<polyline points="${ep.series.map(p => `${x(p.t).toFixed(1)},${y(p[k]).toFixed(1)}`).join(' ')}" fill="none" stroke="${colors[i]}" stroke-width="1.4" opacity="0.9"/>`);
   for (let t = 0; t <= 24; t += 4) s += `<text x="${x(t)}" y="${H - 4}" font-size="9.5" fill="#9aa6b1" text-anchor="middle">${t}s</text>`;
   s += `<line class="cursor" x1="-10" y1="${T}" x2="-10" y2="${H - B}" stroke="#2563a8" stroke-width="1.4" opacity="0.9"/>`;
   s += `</svg>`;
   return s;
 }
-/* 点击联动：同列质量图与轨迹图游标同步 */
+/* scrub 拖动：同列质量图与轨迹图游标同步；松手时把时刻写入 URL（可分享任一时刻的链接） */
 function bindCursor(colEl) {
   const svgs = colEl.querySelectorAll('svg[data-qa]');
-  svgs.forEach(svg => {
-    svg.addEventListener('click', ev => {
-      const r = svg.getBoundingClientRect();
-      const vx = (ev.clientX - r.left) / r.width * 560;
-      const t = Math.max(0, Math.min(24, (vx - 40) / (560 - 50) * 24));
-      svgs.forEach(s2 => {
-        const c = s2.querySelector('.cursor');
-        if (c) c.setAttribute('x1', 40 + (t / 24) * 500), c.setAttribute('x2', 40 + (t / 24) * 500);
-      });
+  let dragging = false;
+  const setT = (svg, clientX) => {
+    const r = svg.getBoundingClientRect();
+    const vx = (clientX - r.left) / r.width * 560;
+    const t = Math.max(0, Math.min(24, (vx - 40) / 500 * 24));
+    svgs.forEach(s2 => {
+      const c = s2.querySelector('.cursor');
+      if (c) { c.setAttribute('x1', 40 + t / 24 * 500); c.setAttribute('x2', 40 + t / 24 * 500); }
     });
+    return t;
+  };
+  svgs.forEach(svg => {
+    svg.addEventListener('pointerdown', e => { dragging = true; setT(svg, e.clientX); });
+    svg.addEventListener('pointermove', e => { if (dragging) setT(svg, e.clientX); });
   });
+  document.addEventListener('pointerup', () => {
+    if (!dragging) return; dragging = false;
+    const c = svgs[0] && svgs[0].querySelector('.cursor');
+    if (c && history.replaceState) {
+      const t = ((parseFloat(c.getAttribute('x1')) - 40) / 500 * 24).toFixed(1);
+      history.replaceState(null, '', `?proposal=PROP-2026-001&step=2&t=${t}`);
+    }
+  });
+}
+/* episode 数据缓存（在线版可拉取任意样本；离线版仅快照内样本） */
+const epCache = {};
+function getEp(eid) {
+  if (epCache[eid]) return Promise.resolve(epCache[eid]);
+  if (eid === 'EP-20261201-011' && EP11) { epCache[eid] = EP11; return Promise.resolve(EP11); }
+  if (eid === 'EP-20261201-013' && EP13) { epCache[eid] = EP13; return Promise.resolve(EP13); }
+  if (IS_SNAPSHOT) return Promise.resolve(null);
+  return apiGet('/api/qc/episode/' + eid).then(d => (epCache[eid] = d));
+}
+function reflOf(eid) {
+  const e = byId(eid);
+  return e && e.reflection_segments[0] ? e.reflection_segments[0] : null;
+}
+const EP_TASKS = { 'EP-20261201-011': '抽屉取物', 'EP-20261201-012': '抽屉取物', 'EP-20261201-013': '抓取方块入箱', 'EP-20261201-001': '抓取-圆柱工件入箱' };
+
+/* ② 发现异常：共用时间轴 + scrub 拖动 + 样本切换 + 时刻深链接 */
+async function renderStep2(focusEid) {
+  const tParam = parseFloat(new URLSearchParams(location.search).get('t'));  // 立即捕获（go 的 replaceState 会改写 URL）
+  const selectable = IS_SNAPSHOT
+    ? ['EP-20261201-011', 'EP-20261201-013']
+    : ['EP-20261201-011', 'EP-20261201-012', 'EP-20261201-013', 'EP-20261201-001'];
+  const selOpts = cur2 => selectable.map(id =>
+    `<option value="${id}" ${id === cur2 ? 'selected' : ''}>${id.slice(-3)}${id.endsWith('-001') ? '（对照样本）' : ''}</option>`).join('');
+  const colHtml = (ep, eid, focus) => {
+    const refl = reflOf(eid);
+    const ev = byId(eid);
+    const sub = refl
+      ? `平均 ${ev.avg_tracking_quality} · 反光段最低 <b class="num" style="color:#c0392b">${refl.min_quality}</b> · ${refl.in_critical_segment ? '关键段命中' : '非关键段'}`
+      : (ev ? '证据样本（无反光标记）' : '对照样本：未命中反光条件，新旧口径判定一致');
+    return `<div class="col" ${focus ? 'style="outline:2px solid #f5a623;outline-offset:2px;border-radius:10px"' : ''}>
+      <div class="cap"><span class="id">${eid.slice(-3)}</span><span class="seg">${EP_TASKS[eid] || ''}</span>
+        <select class="epsel" style="margin-left:auto;font-size:12px;border:1px solid #c9d2dc;border-radius:6px;padding:2px 6px;color:#24313f">${selOpts(eid)}</select></div>
+      <div style="font-size:12px;color:#5b6b7b;margin-top:2px">${sub}</div>
+      ${qualitySVG(ep, refl, { uid: eid.slice(-3) })}
+      <span class="traj-tg" onclick="const t=this.parentNode.querySelector('.traj');t.style.display=t.style.display==='none'?'block':'none';this.textContent=t.style.display==='none'?'▸ 展开同一时刻的关节轨迹':'▾ 收起关节轨迹'">▸ 展开同一时刻的关节轨迹</span>
+      <div class="traj" style="display:none;margin-top:6px">
+        <div style="font-size:11px;color:#9aa6b1;margin-bottom:2px">关节角度 J0 / J3 / J7 / J13（°，与上方共用时间轴，拖动任意图可联动定位）</div>
+        ${trajSVG(ep)}
+      </div>
+    </div>`;
+  };
+  const left = focusEid === 'EP-20261201-013' ? 'EP-20261201-013' : 'EP-20261201-011';
+  const right = left === 'EP-20261201-011' ? 'EP-20261201-013' : 'EP-20261201-011';
+  const [le, re] = await Promise.all([getEp(left), getEp(right)]);
+  content.innerHTML = `
+    <h3>② 发现异常 —— 共用时间轴（可拖动、可切换样本、可分享时刻）</h3>
+    <div class="desc">质量曲线为深青，<b style="color:#b97a10">琥珀色为反光区间</b>，斜纹底为关键任务段（抓取/放置）。两个阈值各管一段：<b style="color:#2e8b57">0.80 管全程均值</b>、<b style="color:#b97a10">0.50 管反光段最低值</b>——旧规则只看前者，两条都判合格。<b>拖动曲线可定位任意时刻</b>（联动关节轨迹），松手后地址栏含时刻参数，可直接分享该时刻。</div>
+    <div class="lg">
+      <span><i style="background:#f5a623;opacity:.45"></i>反光区间</span>
+      <span><i style="background:#eaf3f4;border:1px solid #cfe0e2"></i>关键任务段</span>
+      <span><i style="background:#0e7c86"></i>跟踪质量流</span>
+      <span class="th">-- 均值阈值 0.80</span><span class="th2">-- 反光段阈值 0.50</span>
+      <span><i style="background:#c0392b;border-radius:50%"></i>段内最低点</span>
+    </div>
+    <div class="twin">
+      <div id="colL">${colHtml(le, left, focusEid === left)}</div>
+      <div id="colR">${colHtml(re, right, focusEid === right)}</div>
+    </div>`;
+  document.querySelectorAll('.twin .col').forEach(bindCursor);
+  // 样本切换（LeRobot step-through-episodes）
+  document.querySelectorAll('.epsel').forEach(sel =>
+    sel.addEventListener('change', async () => {
+      const colEl = sel.closest('.col');
+      const eid = sel.value;
+      const ep = await getEp(eid);
+      if (!ep) return;
+      colEl.outerHTML = colHtml(ep, eid, false).replace('<div class="col"', '<div class="col" data-swapped="1"');
+      const swapped = document.querySelector('[data-swapped]');
+      swapped.removeAttribute('data-swapped');
+      bindCursor(swapped);
+      swapped.querySelector('.epsel').addEventListener('change', () => {});
+    }));
+  // 时刻深链接恢复（share a link to any moment）
+  if (tParam >= 0 && tParam <= 24) {
+    document.querySelectorAll('.twin svg[data-qa] .cursor').forEach(c => {
+      c.setAttribute('x1', 40 + tParam / 24 * 500); c.setAttribute('x2', 40 + tParam / 24 * 500);
+    });
+  }
 }
 
 /* ============ 六步渲染 ============ */
@@ -395,37 +488,6 @@ function renderStep1() {
       ? `<div class="linkbar">快照回放版不含实时对话；现场可在 Nexent 前端用话术「请对 EP-011 进行质检判定」复现本步。</div>`
       : `<div class="linkbar">在 Nexent 前端对话复现此判定（话术：请对 EP-011 进行质检判定，并用知识库检索条款3.3的规范原文确认阈值）→
          <a href="http://${location.hostname}:3000/zh/newchat?agent_id=3" target="_blank" style="color:#0e7c86">打开对话</a></div>`}`;
-}
-
-/* ② 发现异常：共用时间轴 + 关节轨迹联动 */
-function renderStep2(focusEid) {
-  const e11 = byId('EP-20261201-011'), e13 = byId('EP-20261201-013');
-  const col = (ep, ev, task, uid, focus) => `
-    <div class="col" ${focus ? 'style="outline:2px solid #f5a623;outline-offset:2px;border-radius:10px"' : ''}>
-      <div class="cap"><span class="id">${ev.episode_id.slice(-3)}</span><span class="seg">${task}</span></div>
-      <div style="font-size:12px;color:#5b6b7b;margin-top:2px">平均 ${ev.avg_tracking_quality} · 反光段最低 <b class="num" style="color:#c0392b">${ev.reflection_segments[0].min_quality}</b> · ${ev.reflection_segments[0].in_critical_segment ? '关键段命中' : '非关键段'}</div>
-      ${qualitySVG(ep, ev.reflection_segments[0], { uid })}
-      <span class="traj-tg" onclick="const t=this.parentNode.querySelector('.traj');t.style.display=t.style.display==='none'?'block':'none';this.textContent=t.style.display==='none'?'▸ 展开同一时刻的关节轨迹':'▾ 收起关节轨迹'">▸ 展开同一时刻的关节轨迹</span>
-      <div class="traj" style="display:none;margin-top:6px">
-        <div style="font-size:11px;color:#9aa6b1;margin-bottom:2px">关节角度 J0 / J3 / J7 / J13（°，与上方共用时间轴，点击任意图可联动定位）</div>
-        ${trajSVG(ep)}
-      </div>
-    </div>`;
-  content.innerHTML = `
-    <h3>② 发现异常 —— 两条示教共用时间轴</h3>
-    <div class="desc">质量曲线为深青，<b style="color:#b97a10">琥珀色为反光区间</b>，斜纹底为关键任务段（抓取/放置）。两个阈值各管一段：<b style="color:#2e8b57">0.80 管全程均值</b>、<b style="color:#b97a10">0.50 管反光段最低值</b>——旧规则只看前者，两条都判合格。点击曲线任意位置可定位时刻（联动关节轨迹）。</div>
-    <div class="lg">
-      <span><i style="background:#f5a623;opacity:.45"></i>反光区间</span>
-      <span><i style="background:#eaf3f4;border:1px solid #cfe0e2"></i>关键任务段</span>
-      <span><i style="background:#0e7c86"></i>跟踪质量流</span>
-      <span class="th">-- 均值阈值 0.80</span><span class="th2">-- 反光段阈值 0.50</span>
-      <span><i style="background:#c0392b;border-radius:50%"></i>段内最低点</span>
-    </div>
-    <div class="twin">
-      ${col(EP11, e11, '抽屉取物', 'a', focusEid === 'EP-20261201-011')}
-      ${col(EP13, e13, '抓取方块入箱', 'b', focusEid === 'EP-20261201-013')}
-    </div>`;
-  document.querySelectorAll('.twin .col').forEach(bindCursor);
 }
 
 /* ③ 提案评审：分歧表 */
@@ -503,10 +565,22 @@ function renderStep5() {
         <span style="color:#0a5c64">→ EP-011 非关键段：需补采 ｜ EP-013 关键段：不合格</span></div>
     </div>
     <div class="chain">
-      <span class="nd">缺陷类型 <b>DT-05 反光跟踪丢失</b></span><span class="ar">←</span>
+      <span class="nd" style="cursor:pointer;border-color:#cfe3e6;background:#f2f8f9" onclick="const p=document.getElementById('dt05panel');p.style.display=p.style.display==='none'?'block':'none'">缺陷类型 <b>DT-05 反光跟踪丢失</b> <span style="color:#0e7c86">▾ 修订历史与讨论</span></span><span class="ar">←</span>
       <span class="nd">提案 <b>PROP-2026-001</b>（证据 EP-011/012/013）</span><span class="ar">←</span>
       <span class="nd">主管批准 → 修订 <b>REV-2026-001</b></span><span class="ar">→</span>
       <span class="nd">条款 <b>3.5</b> + 关键段保护 <b>4.3</b></span>
+    </div>
+    <div id="dt05panel" style="display:none;margin-top:12px;border:1.5px solid #cfe3e6;border-radius:10px;background:#f8fbfc;padding:14px 18px">
+      <div style="font-size:13px;font-weight:700;color:#0a5c64;margin-bottom:8px">DT-05 条目：修订历史与关联讨论（WebProtégé 式条目留痕）</div>
+      <table style="width:100%;border-collapse:collapse;font-size:12.5px">
+        <tr><td style="padding:5px 4px;color:#5b6b7b;width:110px">创建（唯一修订）</td>
+            <td style="padding:5px 4px">REV-2026-001 · 由主管 ${(EVO.evolved.proposal || {}).reviewed_by} 于 ${(EVO.evolved.proposal || {}).reviewed_at} 批准并入 · 来源提案 PROP-2026-001 · 规范 V2.0</td></tr>
+        <tr><td style="padding:5px 4px;color:#5b6b7b">关联讨论（三视角）</td>
+            <td style="padding:5px 4px">${(EVO.memos || []).map(m => `<b>${m.role}</b>（${m.stance}）：${m.key_points[0]}`).join('<br>')}</td></tr>
+        <tr><td style="padding:5px 4px;color:#5b6b7b">证据样本</td>
+            <td style="padding:5px 4px">EP-011 / EP-012 / EP-013（反光段最低质量 ${(EVO.evidence_facts || {}).worst_reflection_quality}）</td></tr>
+      </table>
+      <div style="margin-top:8px;font-size:12px"><a style="color:#0e7c86;cursor:pointer" onclick="go(2)">查看完整分歧表 →</a>　<a style="color:#0e7c86;cursor:pointer" onclick="go(3)">查看主管回执 →</a></div>
     </div>
     <div class="vt-note">点击链上任一标识，可在开源仓库与本体快照中查到对应记录：提案见 ontology.json，修订见 ontology.evolved.json（revisions 字段）。</div>`;
 }
@@ -519,11 +593,17 @@ function renderStep6() {
     const rc = e.recheck;
     const refl = e.reflection_segments[0];
     const st = (v) => `<span class="st ${v === '合格' ? 'pass' : v === '需补采' ? 're' : 'fail'}">${v}</span>`;
+    const decision = rc
+      ? (rc.new_verdict === e.v2_expected.verdict
+          ? '<span class="st pass">验收通过</span>'
+          : '<span class="st fail">与预期不符，需调查</span>')
+      : '<span class="st wait">待复检</span>';
     return `<tr class="click" onclick="go(1,'${e.episode_id}')">
       <td class="eid">${e.episode_id.slice(-3)}</td>
       <td>${st(e.old_verdict)}</td>
       <td>${st(e.v2_expected.verdict)}</td>
       <td>${rc ? st(rc.new_verdict) : '<span class="st wait">待复检</span>'}</td>
+      <td>${decision}</td>
       <td>${rc ? rc.disposition : '—'}</td>
       <td style="font-size:12px">条款${(e.v2_expected.clauses || []).join('+') || '—'} · ${refl.in_critical_segment ? '关键段' : '非关键段'} ${refl.t_start}–${refl.t_end}s</td>
       <td class="num" style="font-size:11.5px">${rc ? rc.run_id : '—'}</td>
@@ -531,15 +611,16 @@ function renderStep6() {
   }).join('');
   content.innerHTML = `
     <h3>⑥ 重判验收 —— 原判、预期、实际复检逐例对照</h3>
-    <div class="desc">主管批准、发起复检、某条样本完成复检是三个不同事件。实际复检结果来自复检记录（recheck_records.json），<b>缺少记录时如实显示"待复检"，不以预期填充</b>。点击任一行可返回第②步查看该样本的证据时间窗。</div>
+    <div class="desc">主管批准、发起复检、某条样本完成复检是三个不同事件。实际复检结果来自复检记录（recheck_records.json），<b>缺少记录时如实显示"待复检"，不以预期填充</b>。决策列给出每例的验收结论；点击任一行可返回第②步查看该样本的证据时间窗。</div>
     <table class="vt">
-      <tr><th>样本</th><th>原判（V1 台账）</th><th>决议预期</th><th>实际复检</th><th>处置</th><th>依据</th><th>运行标识</th></tr>
+      <tr><th>样本</th><th>原判（V1 台账）</th><th>决议预期</th><th>实际复检</th><th>决策</th><th>处置</th><th>依据</th><th>运行标识</th></tr>
       ${rows}
       ${ctl ? `<tr class="click" onclick="go(1)">
         <td class="eid">${ctl.episode_id.slice(-3)}</td>
         <td><span class="st pass">${ctl.v1_verdict}</span></td>
         <td>—</td>
         <td><span class="st calc">规则对照计算：${ctl.v2_verdict}</span></td>
+        <td><span class="st calc">对照一致</span></td>
         <td>保持原判（未命中反光条件）</td>
         <td style="font-size:12px">变更边界对照：其他条件不变</td>
         <td class="num" style="font-size:11.5px">—</td></tr>` : ''}

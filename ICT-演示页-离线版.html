@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>进化质检智能体 · 示教数据质检与补采决策（快照回放）</title>
+<style>
+  :root {
+    --ink: #24313f;        /* 正文深灰蓝 */
+    --ink2: #5b6b7b;       /* 次级文字 */
+    --line: #dde4ea;       /* 分隔线 */
+    --bg: #f4f6f8;         /* 页面底 */
+    --card: #ffffff;
+    --teal: #0e7c86;       /* 证据深青 */
+    --teal-d: #0a5c64;
+    --amber: #f5a623;      /* 反光琥珀 */
+    --amber-d: #b97a10;
+    --green: #2e8b57;
+    --red: #c0392b;
+    --blue: #2563a8;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--ink); }
+  .num, .mono { font-family: "SF Mono", Consolas, "Roboto Mono", monospace; font-variant-numeric: tabular-nums; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 18px 22px 44px; }
+
+  /* ── 头部 ── */
+  .head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .head h1 { font-size: 21px; font-weight: 700; letter-spacing: .5px; }
+  .head .src { font-size: 12px; color: var(--ink2); }
+  .badge { font-size: 12px; padding: 2px 10px; border-radius: 11px; border: 1px solid; }
+  .badge.live { color: var(--green); border-color: #bfe3cf; background: #f0f9f3; }
+  .badge.snap { color: var(--blue); border-color: #c4d8ef; background: #f0f6fd; }
+  .badge.prop { color: var(--amber-d); border-color: #f0d9a8; background: #fdf8ee; }
+  .badge.rev  { color: #6d5aa8; border-color: #d8d0ef; background: #f7f5fd; }
+
+  /* ── 开场问题（首屏） ── */
+  .hero { background: var(--card); border-radius: 12px; padding: 22px 26px 20px; margin-top: 14px; border: 1px solid var(--line); }
+  .hero h2 { font-size: 19px; font-weight: 700; line-height: 1.55; }
+  .hero .ans { margin-top: 6px; font-size: 13.5px; color: var(--ink2); }
+  .hero .ans b { color: var(--teal-d); }
+  .duo { display: flex; gap: 14px; margin-top: 16px; }
+  .duo .ep { flex: 1; border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px 12px; background: #fbfcfd; }
+  .duo .ep .id { font-size: 14px; font-weight: 700; }
+  .duo .ep .task { font-size: 12px; color: var(--ink2); margin-left: 8px; }
+  .duo .row { display: flex; justify-content: space-between; font-size: 13px; margin-top: 8px; }
+  .duo .row .k { color: var(--ink2); }
+  .duo .hit { margin-top: 10px; padding: 8px 10px; border-radius: 8px; font-size: 13px; line-height: 1.6; }
+  .duo .hit .when { font-weight: 700; }
+  .duo .hit.a { background: #fdf6e8; border: 1px solid #f0dcb0; color: #7a5a10; }
+  .duo .hit.c { background: #fdf6e8; border: 1px solid #f0dcb0; color: #7a5a10; }
+  .verdict { display: inline-block; margin-top: 10px; padding: 5px 16px; border-radius: 8px; font-size: 15px; font-weight: 700; }
+  .verdict.re { background: #fdf3e0; color: #9c6a08; border: 1.5px solid #eccf94; }
+  .verdict.fail { background: #fdecea; color: var(--red); border: 1.5px solid #f2b8b0; }
+  .verdict small { font-weight: 400; font-size: 12px; margin-left: 6px; }
+
+  /* ── 流水线 ── */
+  .pipe { display: flex; align-items: flex-start; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 10px 12px; margin: 16px 0; }
+  .step { flex: 1; text-align: center; cursor: pointer; padding: 0 2px; }
+  .step .no { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; border: 1.6px solid #c3ccd6; color: #8794a1; font-size: 13px; font-weight: 700; transition: all .15s; }
+  .step .lb { margin-top: 6px; font-size: 13.5px; color: var(--ink2); font-weight: 600; }
+  .step .sb { font-size: 11px; color: #a4afba; margin-top: 1px; }
+  .step:hover .no { border-color: var(--teal); color: var(--teal); }
+  .step.active .no { background: var(--teal); border-color: var(--teal); color: #fff; }
+  .step.active .lb { color: var(--teal-d); }
+  .step.done .no { background: #edf6f0; border-color: #9ecdb2; color: var(--green); }
+  .arr { color: #c3ccd6; font-size: 15px; margin-top: 5px; flex: 0 0 auto; }
+
+  /* ── 内容面板 ── */
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 22px 26px; min-height: 480px; }
+  .panel h3 { font-size: 16.5px; font-weight: 700; }
+  .panel .desc { color: var(--ink2); font-size: 13px; margin: 4px 0 14px; line-height: 1.7; }
+  .nav { display: flex; justify-content: space-between; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .btn { padding: 7px 20px; border-radius: 8px; border: 1px solid #c9d2dc; background: #fff; cursor: pointer; font-size: 13.5px; color: var(--ink); }
+  .btn:hover { border-color: var(--teal); color: var(--teal-d); }
+  .btn.pri { background: var(--teal); border-color: var(--teal); color: #fff; font-weight: 600; }
+  .btn.pri:hover { background: var(--teal-d); }
+
+  /* ① 证据卡 */
+  .evgrid { display: flex; gap: 12px; }
+  .evcard { flex: 1; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: #fbfcfd; }
+  .evcard .t { font-size: 13px; font-weight: 700; color: var(--teal-d); }
+  .evcard .t small { color: var(--ink2); font-weight: 400; margin-left: 6px; }
+  .evcard .m { font-size: 13px; margin-top: 8px; display: flex; justify-content: space-between; }
+  .evcard .m .k { color: var(--ink2); }
+  .clause-tb { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 14px; }
+  .clause-tb th { text-align: left; color: var(--ink2); font-weight: 600; padding: 7px 8px; border-bottom: 1.5px solid var(--line); }
+  .clause-tb td { padding: 8px; border-bottom: 1px solid #eef2f5; }
+  .pass { color: var(--green); font-weight: 600; } .failc { color: var(--red); font-weight: 600; }
+  .preview { margin-top: 12px; background: #fdf8ee; border: 1px solid #f0dcb0; border-radius: 8px; padding: 9px 14px; font-size: 13px; color: #7a5a10; line-height: 1.7; }
+
+  /* ② 图表 */
+  .twin { display: flex; gap: 16px; }
+  .twin .col { flex: 1; }
+  .twin .cap { display: flex; justify-content: space-between; align-items: baseline; }
+  .twin .cap .id { font-size: 14px; font-weight: 700; }
+  .twin .cap .seg { font-size: 12px; color: var(--ink2); }
+  .lg { display: flex; gap: 16px; font-size: 12px; color: var(--ink2); margin: 10px 0 6px; flex-wrap: wrap; }
+  .lg i { display: inline-block; width: 13px; height: 13px; margin-right: 4px; vertical-align: -2px; border-radius: 3px; }
+  .lg .th { color: var(--green); } .lg .th2 { color: var(--amber-d); }
+  .traj-tg { margin-top: 6px; font-size: 12px; color: var(--teal-d); cursor: pointer; border: 1px dashed #b7ccd1; padding: 3px 10px; border-radius: 6px; display: inline-block; }
+  .traj-tg:hover { background: #eef5f6; }
+
+  /* ③ 分歧表 */
+  .dv-tb { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .dv-tb th { padding: 8px 9px; text-align: left; border-bottom: 2px solid var(--line); font-size: 12.5px; }
+  .dv-tb th .sub { display: block; font-size: 11px; color: #a4afba; font-weight: 400; }
+  .dv-tb td { padding: 9px; border-bottom: 1px solid #eef2f5; vertical-align: top; line-height: 1.65; }
+  .dv-tb td.topic { font-weight: 700; color: var(--teal-d); width: 120px; }
+  .tag-t { display: inline-block; font-size: 10px; padding: 0 6px; border-radius: 4px; margin-right: 5px; font-weight: 600; }
+  .tag-t.f { background: #e8f1f2; color: var(--teal-d); }     /* 实测 */
+  .tag-t.j { background: #eef2f8; color: var(--blue); }       /* 判断 */
+  .tag-t.v { background: #f7f0e8; color: var(--amber-d); }    /* 待验证 */
+  .dv-focus { margin-top: 12px; background: #fdf6e8; border: 1px solid #f0dcb0; border-left: 3px solid var(--amber); border-radius: 8px; padding: 10px 14px; font-size: 13px; color: #7a5a10; line-height: 1.7; }
+
+  /* ④ 回执 */
+  .rc { border: 1.5px solid #bfe3cf; background: #f4faf6; border-radius: 10px; padding: 16px 20px; }
+  .rc table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  .rc td { padding: 7px 4px; vertical-align: top; }
+  .rc td.k { color: var(--ink2); width: 96px; white-space: nowrap; }
+  .two { display: flex; gap: 14px; margin-top: 14px; }
+  .two .col { flex: 1; border: 1px solid var(--line); border-radius: 10px; padding: 12px 15px; }
+  .two .col h4 { font-size: 13px; margin-bottom: 8px; }
+  .two .col.ap h4 { color: var(--green); } .two .col.sug h4 { color: var(--ink2); }
+  .two li { font-size: 12.5px; margin-left: 17px; margin-bottom: 5px; line-height: 1.6; color: var(--ink); }
+
+  /* ⑤ 新旧并排 */
+  .rule2 { display: flex; gap: 14px; }
+  .rule2 .col { flex: 1; border-radius: 10px; padding: 14px 17px; font-size: 13px; line-height: 1.75; }
+  .rule2 .old { border: 1px solid var(--line); background: #fbfcfd; }
+  .rule2 .new { border: 1.5px solid #cfe3e6; background: #f2f8f9; }
+  .rule2 h4 { font-size: 13.5px; margin-bottom: 8px; }
+  .rule2 .old h4 { color: var(--ink2); } .rule2 .new h4 { color: var(--teal-d); }
+  .chain { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 16px; font-size: 12.5px; }
+  .chain .nd { border: 1px solid var(--line); background: #fbfcfd; border-radius: 7px; padding: 6px 12px; }
+  .chain .nd b { color: var(--teal-d); }
+  .chain .ar { color: #a4afba; }
+
+  /* ⑥ 验收表 */
+  .vt { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .vt th { text-align: left; padding: 8px 8px; border-bottom: 2px solid var(--line); color: var(--ink2); font-size: 12px; white-space: nowrap; }
+  .vt td { padding: 9px 8px; border-bottom: 1px solid #eef2f5; }
+  .vt tr.click { cursor: pointer; } .vt tr.click:hover td { background: #f4f9fa; }
+  .vt .eid { font-weight: 700; color: var(--teal-d); text-decoration: underline; text-underline-offset: 3px; }
+  .st { display: inline-block; padding: 2px 10px; border-radius: 10px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .st.pass { background: #edf6f0; color: var(--green); }
+  .st.re { background: #fdf3e0; color: #9c6a08; }
+  .st.fail { background: #fdecea; color: var(--red); }
+  .st.wait { background: #eef1f4; color: #8794a1; }
+  .st.calc { background: #eef2f8; color: var(--blue); }
+  .vt-note { margin-top: 12px; font-size: 12.5px; color: var(--ink2); line-height: 1.7; }
+
+  /* 深链接提示 */
+  .linkbar { margin-top: 14px; font-size: 12px; color: var(--ink2); }
+  .linkbar code { background: #eef2f5; padding: 1px 8px; border-radius: 5px; }
+
+  .foot { margin-top: 16px; text-align: center; font-size: 12px; color: #9aa6b1; line-height: 1.9; }
+  .foot b { color: #6b7784; }
+
+  /* 窄屏：结论→曲线→条款→回执 堆叠 */
+  @media (max-width: 860px) {
+    .duo, .evgrid, .twin, .two, .rule2 { flex-direction: column; }
+    .pipe { flex-wrap: wrap; gap: 8px 0; } .arr { display: none; } .step { flex: 1 1 33%; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <h1>进化质检智能体</h1>
+    <span class="src">人形机器人遥操作示教 · 质检与补采决策</span>
+    <span class="badge live" id="srcBadge">实时运行 · ops-platform API</span>
+    <span class="badge prop" id="propTag">提案待确认</span>
+    <span class="badge rev" id="revTag" style="display:none"></span>
+  </div>
+
+  <!-- 首屏：一个具体问题 + 双样本答案 -->
+  <div class="hero">
+    <h2>同样发生反光，为什么 EP-011 只需局部补采，EP-013 必须整条重采？</h2>
+    <div class="ans">差别不在反光本身，而在<b>异常落在了哪个任务阶段</b>——两条示教的全程平均质量都达标，旧规则下都判合格；新规则按"反光段最低质量 + 关键段保护"区分了处置。</div>
+    <div class="duo" id="heroDuo"></div>
+  </div>
+
+  <!-- 流水线 -->
+  <div class="pipe" id="pipe"></div>
+
+  <div class="panel">
+    <div id="content"></div>
+    <div class="nav">
+      <button class="btn" id="prevBtn">← 上一步</button>
+      <span id="stepInfo" style="font-size:12px;color:#9aa6b1;align-self:center"></span>
+      <button class="btn pri" id="nextBtn">下一步 →</button>
+    </div>
+  </div>
+
+  <div class="linkbar">本页地址可直接访问与刷新：<code id="pageUrl"></code>（深链接保持同一案例）</div>
+
+  <div class="foot">
+    <b>作品：人形机器人示教数据采集质检与补采决策助手</b> · 智能体运行与编排底座：华为 ModelEngine Nexent<br>
+    工具与展示入口：ops-platform（MCP 质检工具 · 演进证据链 API）· 开源仓库 github.com/muluzhe/embodied-qc-agent
+  </div>
+</div>
+
+<script>
+const SNAPSHOT = {"EVO":{"proposal_id":"PROP-2026-001","proposal":{"proposal_id":"PROP-2026-001","type":"new_defect_type","name":"反光跟踪丢失","suggested_id":"DT-05","suggested_clause":"3.5","definition":"反光标记段内手部跟踪质量<0.50，但全程均值指标不触发","evidence_episodes":["EP-20261201-011","EP-20261201-012","EP-20261201-013"],"pattern_basis":"聚类发现 3 条 episode 存在共同模式：非遮挡帧跟踪质量正常，反光标记段质量跌至 0.28-0.43，均值仍≥0.80，现行条款无法覆盖","status":"pending","proposed_at":"2026-12-01T15:20:00+08:00","proposed_by":"质检聚类管道"},"evolved":{"proposal":{"proposal_id":"PROP-2026-001","type":"new_defect_type","name":"反光跟踪丢失","suggested_id":"DT-05","suggested_clause":"3.5","definition":"反光标记段内手部跟踪质量<0.50，但全程均值指标不触发","evidence_episodes":["EP-20261201-011","EP-20261201-012","EP-20261201-013"],"pattern_basis":"聚类发现 3 条 episode 存在共同模式：非遮挡帧跟踪质量正常，反光标记段质量跌至 0.28-0.43，均值仍≥0.80，现行条款无法覆盖","status":"confirmed","proposed_at":"2026-12-01T15:20:00+08:00","proposed_by":"质检聚类管道","reviewed_by":"王工","reviewed_at":"2026-12-02T23:09:49+08:00","review_comment":"质检主管审核确认：反光标记段跟踪质量骤降而均值不触发，现行条款无法覆盖，同意并入本体作为 DT-05/条款3.5"},"revisions":[{"revision_id":"REV-2026-001","proposal_id":"PROP-2026-001","added_defect_id":"DT-05","clause":"3.5","spec_version":"V2.0","receipt":{"reviewer":"王工","reviewed_at":"2026-12-02T23:09:49+08:00","comment":"质检主管审核确认：反光标记段跟踪质量骤降而均值不触发，现行条款无法覆盖，同意并入本体作为 DT-05/条款3.5"},"effective_at":"2026-12-02T23:09:49+08:00","note":"同步生效条款4.3关键段保护（V2.0规范 2026-12-02 发布）"}],"defect_types":[{"id":"DT-01","name":"轨迹抖动","clause":"3.1","status":"confirmed","definition":"平均归一化jerk>0.60 或峰值速度>120°/s"},{"id":"DT-02","name":"任务未完成","clause":"3.2","status":"confirmed","definition":"任务标注存在失败项"},{"id":"DT-03","name":"遮挡超时","clause":"3.3","status":"confirmed","definition":"跟踪质量均值<0.80 或单次连续遮挡>2.0s"},{"id":"DT-04","name":"关节超限","clause":"3.4","status":"confirmed","definition":"任一关节角度超过限位"},{"id":"DT-05","name":"反光跟踪丢失","clause":"3.5","status":"confirmed","definition":"反光标记段内手部跟踪质量<0.50，但全程均值指标不触发"}],"version":"1.0.0"},"memos":[{"role":"数据质量工程师","stance":"支持","key_points":["3条证据episode呈现同一模式：全程均值合格（≥0.8）但反光段最低跟踪质量仅0.282（阈值提案0.5）","现行条款3.3只看均值与遮挡，对该模式完全漏检，存在系统性质量风险"],"evidence_basis":"已验证（episode级实测数据重算）","risk":"不采纳则反光缺陷数据持续入库，污染训练集","acceptance_suggestion":"新条款生效后，对历史episode执行一次全量复检","reversal_condition":"若反光段质量骤降由采集设备偶发故障引起（非场景固有），应先修设备再评估"},{"role":"算法工程师（数据消费方）","stance":"有条件支持","key_points":["反光段视觉流污染会直接传导至模仿学习的观测编码，抓取位姿估计在反光场景下偏差增大","其中1条证据的反光段落在抓取/放置关键段，关键段数据缺陷对策略成功率影响最大","建议新条款与关键段保护（4.3）联动：关键段反光整条重采，非关键段局部补采"],"evidence_basis":"已验证（关键段重叠检测）+ 假设（对策略成功率的影响幅度需消融实验确认）","risk":"阈值0.50偏严可能造成补采率上升、采集产能下降","acceptance_suggestion":"先按0.50执行一个月，统计补采率与训练收益后再校准","reversal_condition":"若消融实验证明反光段数据对策略训练无显著负面影响，可放宽阈值或撤销条款"},{"role":"采集组长（数据生产方）","stance":"有条件支持","key_points":["反光根因是3号工位灯光直射金属工件（值班交接记录已有反馈），换哑光工装可从源头消除","局部补采成本可控（单条episode反光段约1.7s，重采该段约10分钟）","建议给采集端一周过渡期：先整改工位灯光，过渡期内按新条款判定"],"evidence_basis":"已验证（值班交接记录）","risk":"立即生效会追溯判定历史合格数据，采集组当期合格率指标受影响","acceptance_suggestion":"新条款对生效日之后的采集立即生效，历史数据只标记不复检","reversal_condition":"若工位整改后反光模式消失，条款保留但预计触发率趋零"}],"evidence_facts":{"affected_episodes":["EP-20261201-011","EP-20261201-012","EP-20261201-013"],"critical_segment_hits":["EP-20261201-013"],"worst_reflection_quality":0.282},"protocol":"各角色独立评审（互不可见），由质检主管综合分歧后决策","evidence":[{"episode_id":"EP-20261201-011","task_type":"抽屉取物","avg_tracking_quality":0.906,"reflection_segments":[{"t_start":3.0,"t_end":4.7,"min_quality":0.319,"overlapping_task_segments":["接近(非关键)"],"in_critical_segment":false}],"task_complete":true,"old_verdict":"合格","old_clause":"3.1/3.2/3.3/3.4","v2_expected":{"verdict":"需补采","clauses":["3.5"],"defect":"反光跟踪丢失","disposition":"局部补采反光段并更换哑光工装（依据4.3.2）","segment_defects":[{"clause":"3.5","name":"反光跟踪丢失","t_start":3.0,"t_end":4.7,"in_critical":false}]},"recheck":{"record_id":"RC-20261203-001","episode_id":"EP-20261201-011","original_verdict":"合格","original_clause":"3.1/3.2/3.3/3.4（V1.0）","revision_id":"REV-2026-001","new_verdict":"需补采","disposition":"局部补采反光段（3.0-4.7s）并更换哑光工装（依据4.3.2）","basis":"条款3.5：反光段最低跟踪质量0.319<0.50；反光段位于接近段（非关键），不触发4.3.1","checked_at":"2026-12-02T23:41:00+08:00","checked_by":"示教数据质检决策助手（智能体重判）","run_id":"agent3-rejudge-ep011","matches_acceptance":true}},{"episode_id":"EP-20261201-012","task_type":"抓取-圆柱工件入箱","avg_tracking_quality":0.906,"reflection_segments":[{"t_start":3.0,"t_end":4.7,"min_quality":0.312,"overlapping_task_segments":["接近(非关键)"],"in_critical_segment":false}],"task_complete":true,"old_verdict":"合格","old_clause":"3.1/3.2/3.3/3.4","v2_expected":{"verdict":"需补采","clauses":["3.5"],"defect":"反光跟踪丢失","disposition":"局部补采反光段并更换哑光工装（依据4.3.2）","segment_defects":[{"clause":"3.5","name":"反光跟踪丢失","t_start":3.0,"t_end":4.7,"in_critical":false}]},"recheck":null},{"episode_id":"EP-20261201-013","task_type":"抓取-方块工件入箱","avg_tracking_quality":0.91,"reflection_segments":[{"t_start":9.0,"t_end":10.5,"min_quality":0.282,"overlapping_task_segments":["抓取(关键)"],"in_critical_segment":true}],"task_complete":true,"old_verdict":"合格","old_clause":"3.1/3.2/3.3/3.4","v2_expected":{"verdict":"不合格","clauses":["3.5","4.3"],"defect":"反光跟踪丢失（关键段）","disposition":"整条重采（依据4.3.1）","segment_defects":[{"clause":"3.5","name":"反光跟踪丢失","t_start":9.0,"t_end":10.5,"in_critical":true}]},"recheck":{"record_id":"RC-20261203-002","episode_id":"EP-20261201-013","original_verdict":"合格","original_clause":"3.1/3.2/3.3/3.4（V1.0）","revision_id":"REV-2026-001","new_verdict":"不合格","disposition":"整条重采（依据4.3.1关键段保护）","basis":"条款3.5：反光段最低跟踪质量0.282<0.50；反光段位于抓取段（关键），触发4.3.1升级","checked_at":"2026-12-02T23:47:00+08:00","checked_by":"示教数据质检决策助手（智能体重判）","run_id":"agent3-rejudge-ep013","matches_acceptance":true}}],"control":{"episode_id":"EP-20261201-001","task_type":"抓取-方块工件入箱","v1_verdict":"合格","v2_verdict":"合格","note":"未命中反光条件，新旧规则判定一致（变更边界）"},"clauses":{"v1":{"id":"3.3","text":"全程手部跟踪质量均值 ≥ 0.80，且单次连续遮挡时长 ≤ 2.0 秒","coverage":"只看均值与连续遮挡，反光段骤降但均值达标时漏检"},"v2":{"id":"3.5","text":"反光标记段内手部跟踪质量 < 0.50 视为「反光跟踪丢失」，单独计","coverage":"与4.3关键段保护联动：关键段反光整条重采，非关键段局部补采"}},"acceptance":{"assertions":["条款3.5生效后，证据episode重判结果应发生变化（合格→需补采/不合格）","反光段落在关键段的证据episode应判【不合格】（依据规范4.3整条重采）","反光段仅在非关键段的证据episode应判【需补采】（局部补采）"],"verification":"重判上述episode并比对判定结果与断言预期"}},"EP11":{"episode_id":"EP-20261201-011","task_type":"抽屉取物","duration_s":24.0,"segments":[{"name":"接近","t_start":0.0,"t_end":8.0,"critical":false},{"name":"抓取","t_start":8.0,"t_end":12.0,"critical":true},{"name":"搬运","t_start":12.0,"t_end":20.0,"critical":false},{"name":"放置","t_start":20.0,"t_end":24.0,"critical":true}],"motion":{"avg_jerk":0.004,"peak_velocity_deg_s":28.6,"joint_limit_violations":[]},"vision":{"avg_tracking_quality":0.906,"min_tracking_quality":0.319,"occlusion_segments":[],"max_continuous_occlusion_s":0.0,"reflection_segments":[{"t_start":3.0,"t_end":4.7,"min_quality":0.319}],"frames":240},"task_result":{"grasp_success":true,"place_success":true},"series":[{"t":0.0,"j0":-3.9,"j3":-2.9,"j7":-34.0,"j13":-16.4,"q":0.967},{"t":0.2,"j0":-3.9,"j3":-2.9,"j7":-34.0,"j13":-16.4,"q":0.943},{"t":0.4,"j0":-4.0,"j3":-2.9,"j7":-33.9,"j13":-16.4,"q":0.934},{"t":0.6,"j0":-4.0,"j3":-2.9,"j7":-33.7,"j13":-16.4,"q":0.938},{"t":0.8,"j0":-4.2,"j3":-2.9,"j7":-33.3,"j13":-16.4,"q":0.966},{"t":1.0,"j0":-4.4,"j3":-2.8,"j7":-32.7,"j13":-16.5,"q":0.934},{"t":1.2,"j0":-4.7,"j3":-2.8,"j7":-31.9,"j13":-16.5,"q":0.963},{"t":1.4,"j0":-5.1,"j3":-2.7,"j7":-30.8,"j13":-16.5,"q":0.961},{"t":1.6,"j0":-5.7,"j3":-2.6,"j7":-29.4,"j13":-16.5,"q":0.931},{"t":1.8,"j0":-6.3,"j3":-2.4,"j7":-27.8,"j13":-16.6,"q":0.961},{"t":2.0,"j0":-7.0,"j3":-2.3,"j7":-25.8,"j13":-16.6,"q":0.964},{"t":2.2,"j0":-7.9,"j3":-2.1,"j7":-23.6,"j13":-16.6,"q":0.932},{"t":2.4,"j0":-8.8,"j3":-1.9,"j7":-21.1,"j13":-16.7,"q":0.965},{"t":2.6,"j0":-9.9,"j3":-1.7,"j7":-18.4,"j13":-16.7,"q":0.951},{"t":2.8,"j0":-11.0,"j3":-1.5,"j7":-15.4,"j13":-16.8,"q":0.951},{"t":3.0,"j0":-12.2,"j3":-1.2,"j7":-12.2,"j13":-16.9,"q":0.332},{"t":3.2,"j0":-13.5,"j3":-0.9,"j7":-8.9,"j13":-16.9,"q":0.319},{"t":3.4,"j0":-14.8,"j3":-0.7,"j7":-5.4,"j13":-17.0,"q":0.328},{"t":3.6,"j0":-16.2,"j3":-0.4,"j7":-1.8,"j13":-17.1,"q":0.378},{"t":3.8,"j0":-17.6,"j3":-0.1,"j7":1.9,"j13":-17.1,"q":0.335},{"t":4.0,"j0":-19.0,"j3":0.2,"j7":5.6,"j13":-17.2,"q":0.355},{"t":4.2,"j0":-20.4,"j3":0.5,"j7":9.3,"j13":-17.3,"q":0.419},{"t":4.4,"j0":-21.8,"j3":0.8,"j7":13.0,"j13":-17.4,"q":0.41},{"t":4.6,"j0":-23.1,"j3":1.1,"j7":16.5,"j13":-17.4,"q":0.417},{"t":4.8,"j0":-24.5,"j3":1.3,"j7":20.0,"j13":-17.5,"q":0.967},{"t":5.0,"j0":-25.7,"j3":1.6,"j7":23.4,"j13":-17.6,"q":0.959},{"t":5.2,"j0":-26.9,"j3":1.9,"j7":26.6,"j13":-17.6,"q":0.941},{"t":5.4,"j0":-28.1,"j3":2.1,"j7":29.5,"j13":-17.7,"q":0.965},{"t":5.6,"j0":-29.1,"j3":2.3,"j7":32.3,"j13":-17.7,"q":0.936},{"t":5.8,"j0":-30.0,"j3":2.5,"j7":34.8,"j13":-17.8,"q":0.958},{"t":6.0,"j0":-30.9,"j3":2.7,"j7":37.0,"j13":-17.8,"q":0.961},{"t":6.2,"j0":-31.6,"j3":2.8,"j7":38.9,"j13":-17.9,"q":0.933},{"t":6.4,"j0":-32.3,"j3":3.0,"j7":40.6,"j13":-17.9,"q":0.961},{"t":6.6,"j0":-32.8,"j3":3.1,"j7":42.0,"j13":-17.9,"q":0.96},{"t":6.8,"j0":-33.2,"j3":3.2,"j7":43.1,"j13":-18.0,"q":0.951},{"t":7.0,"j0":-33.5,"j3":3.2,"j7":43.9,"j13":-18.0,"q":0.944},{"t":7.2,"j0":-33.7,"j3":3.3,"j7":44.5,"j13":-18.0,"q":0.964},{"t":7.4,"j0":-33.9,"j3":3.3,"j7":44.9,"j13":-18.0,"q":0.97},{"t":7.6,"j0":-34.0,"j3":3.3,"j7":45.1,"j13":-18.0,"q":0.967},{"t":7.8,"j0":-34.0,"j3":3.3,"j7":45.2,"j13":-18.0,"q":0.935},{"t":8.0,"j0":-34.0,"j3":3.3,"j7":45.2,"j13":-18.0,"q":0.94},{"t":8.2,"j0":-34.0,"j3":3.3,"j7":45.1,"j13":-17.9,"q":0.957},{"t":8.4,"j0":-33.9,"j3":3.1,"j7":44.7,"j13":-17.6,"q":0.968},{"t":8.6,"j0":-33.6,"j3":2.7,"j7":43.7,"j13":-16.7,"q":0.964},{"t":8.8,"j0":-33.1,"j3":1.9,"j7":41.9,"j13":-15.1,"q":0.957},{"t":9.0,"j0":-32.3,"j3":0.8,"j7":39.3,"j13":-12.8,"q":0.938},{"t":9.2,"j0":-31.4,"j3":-0.7,"j7":36.0,"j13":-9.8,"q":0.939},{"t":9.4,"j0":-30.3,"j3":-2.5,"j7":31.9,"j13":-6.1,"q":0.957},{"t":9.6,"j0":-28.9,"j3":-4.6,"j7":27.3,"j13":-2.0,"q":0.953},{"t":9.8,"j0":-27.5,"j3":-6.8,"j7":22.2,"j13":2.5,"q":0.945},{"t":10.0,"j0":-26.0,"j3":-9.1,"j7":16.9,"j13":7.2,"q":0.932},{"t":10.2,"j0":-24.6,"j3":-11.5,"j7":11.7,"j13":11.9,"q":0.964},{"t":10.4,"j0":-23.1,"j3":-13.7,"j7":6.6,"j13":16.4,"q":0.937},{"t":10.6,"j0":-21.8,"j3":-15.7,"j7":2.0,"j13":20.6,"q":0.945},{"t":10.8,"j0":-20.7,"j3":-17.5,"j7":-2.1,"j13":24.2,"q":0.967},{"t":11.0,"j0":-19.7,"j3":-19.0,"j7":-5.4,"j13":27.2,"q":0.948},{"t":11.2,"j0":-19.0,"j3":-20.2,"j7":-8.0,"j13":29.5,"q":0.961},{"t":11.4,"j0":-18.5,"j3":-20.9,"j7":-9.8,"j13":31.1,"q":0.946},{"t":11.6,"j0":-18.2,"j3":-21.4,"j7":-10.8,"j13":32.0,"q":0.938},{"t":11.8,"j0":-18.1,"j3":-21.6,"j7":-11.2,"j13":32.4,"q":0.934},{"t":12.0,"j0":-18.1,"j3":-21.6,"j7":-11.3,"j13":32.4,"q":0.952},{"t":12.2,"j0":-18.1,"j3":-21.6,"j7":-11.3,"j13":32.4,"q":0.944},{"t":12.4,"j0":-18.1,"j3":-21.6,"j7":-11.3,"j13":32.4,"q":0.932},{"t":12.6,"j0":-18.0,"j3":-21.5,"j7":-11.2,"j13":32.3,"q":0.955},{"t":12.8,"j0":-17.8,"j3":-21.5,"j7":-11.1,"j13":32.1,"q":0.961},{"t":13.0,"j0":-17.6,"j3":-21.4,"j7":-10.9,"j13":31.9,"q":0.962},{"t":13.2,"j0":-17.3,"j3":-21.2,"j7":-10.6,"j13":31.5,"q":0.969},{"t":13.4,"j0":-16.9,"j3":-21.0,"j7":-10.2,"j13":31.1,"q":0.968},{"t":13.6,"j0":-16.4,"j3":-20.8,"j7":-9.8,"j13":30.5,"q":0.951},{"t":13.8,"j0":-15.8,"j3":-20.5,"j7":-9.2,"j13":29.8,"q":0.936},{"t":14.0,"j0":-15.1,"j3":-20.2,"j7":-8.6,"j13":28.9,"q":0.936},{"t":14.2,"j0":-14.3,"j3":-19.8,"j7":-7.8,"j13":28.0,"q":0.958},{"t":14.4,"j0":-13.4,"j3":-19.4,"j7":-7.0,"j13":26.9,"q":0.954},{"t":14.6,"j0":-12.4,"j3":-18.9,"j7":-6.1,"j13":25.8,"q":0.939},{"t":14.8,"j0":-11.4,"j3":-18.4,"j7":-5.1,"j13":24.5,"q":0.934},{"t":15.0,"j0":-10.2,"j3":-17.8,"j7":-4.0,"j13":23.2,"q":0.942},{"t":15.2,"j0":-9.0,"j3":-17.3,"j7":-2.9,"j13":21.7,"q":0.958},{"t":15.4,"j0":-7.8,"j3":-16.7,"j7":-1.8,"j13":20.2,"q":0.95},{"t":15.6,"j0":-6.5,"j3":-16.0,"j7":-0.6,"j13":18.7,"q":0.966},{"t":15.8,"j0":-5.1,"j3":-15.4,"j7":0.6,"j13":17.2,"q":0.946},{"t":16.0,"j0":-3.8,"j3":-14.8,"j7":1.9,"j13":15.6,"q":0.931},{"t":16.2,"j0":-2.5,"j3":-14.1,"j7":3.1,"j13":14.0,"q":0.941},{"t":16.4,"j0":-1.1,"j3":-13.5,"j7":4.3,"j13":12.4,"q":0.933},{"t":16.6,"j0":0.2,"j3":-12.9,"j7":5.5,"j13":10.9,"q":0.944},{"t":16.8,"j0":1.4,"j3":-12.3,"j7":6.7,"j13":9.4,"q":0.95},{"t":17.0,"j0":2.6,"j3":-11.7,"j7":7.8,"j13":8.0,"q":0.949},{"t":17.2,"j0":3.8,"j3":-11.1,"j7":8.8,"j13":6.6,"q":0.945},{"t":17.4,"j0":4.8,"j3":-10.6,"j7":9.8,"j13":5.4,"q":0.935},{"t":17.6,"j0":5.8,"j3":-10.1,"j7":10.7,"j13":4.2,"q":0.937},{"t":17.8,"j0":6.7,"j3":-9.7,"j7":11.6,"j13":3.1,"q":0.958},{"t":18.0,"j0":7.5,"j3":-9.3,"j7":12.3,"j13":2.2,"q":0.943},{"t":18.2,"j0":8.2,"j3":-9.0,"j7":12.9,"j13":1.4,"q":0.968},{"t":18.4,"j0":8.8,"j3":-8.7,"j7":13.5,"j13":0.7,"q":0.96},{"t":18.6,"j0":9.3,"j3":-8.5,"j7":14.0,"j13":0.1,"q":0.951},{"t":18.8,"j0":9.7,"j3":-8.3,"j7":14.3,"j13":-0.4,"q":0.933},{"t":19.0,"j0":10.0,"j3":-8.1,"j7":14.6,"j13":-0.7,"q":0.947},{"t":19.2,"j0":10.2,"j3":-8.0,"j7":14.8,"j13":-1.0,"q":0.961},{"t":19.4,"j0":10.4,"j3":-8.0,"j7":14.9,"j13":-1.2,"q":0.936},{"t":19.6,"j0":10.5,"j3":-7.9,"j7":15.0,"j13":-1.2,"q":0.957},{"t":19.8,"j0":10.5,"j3":-7.9,"j7":15.0,"j13":-1.3,"q":0.938},{"t":20.0,"j0":10.5,"j3":-7.9,"j7":15.0,"j13":-1.3,"q":0.958},{"t":20.2,"j0":10.5,"j3":-7.9,"j7":15.1,"j13":-1.3,"q":0.963},{"t":20.4,"j0":10.6,"j3":-7.9,"j7":15.3,"j13":-1.0,"q":0.958},{"t":20.6,"j0":10.9,"j3":-7.8,"j7":15.8,"j13":-0.5,"q":0.954},{"t":20.8,"j0":11.4,"j3":-7.7,"j7":16.7,"j13":0.4,"q":0.963},{"t":21.0,"j0":12.1,"j3":-7.6,"j7":18.1,"j13":1.7,"q":0.935},{"t":21.2,"j0":13.0,"j3":-7.4,"j7":19.9,"j13":3.4,"q":0.958},{"t":21.4,"j0":14.1,"j3":-7.2,"j7":22.0,"j13":5.5,"q":0.967},{"t":21.6,"j0":15.3,"j3":-6.9,"j7":24.4,"j13":7.9,"q":0.951},{"t":21.8,"j0":16.7,"j3":-6.6,"j7":27.1,"j13":10.4,"q":0.935},{"t":22.0,"j0":18.1,"j3":-6.3,"j7":29.8,"j13":13.1,"q":0.947},{"t":22.2,"j0":19.5,"j3":-6.1,"j7":32.6,"j13":15.8,"q":0.961},{"t":22.4,"j0":20.9,"j3":-5.8,"j7":35.2,"j13":18.4,"q":0.944},{"t":22.6,"j0":22.1,"j3":-5.5,"j7":37.7,"j13":20.7,"q":0.932},{"t":22.8,"j0":23.2,"j3":-5.3,"j7":39.8,"j13":22.8,"q":0.964},{"t":23.0,"j0":24.1,"j3":-5.1,"j7":41.6,"j13":24.5,"q":0.953},{"t":23.2,"j0":24.8,"j3":-5.0,"j7":42.9,"j13":25.8,"q":0.966},{"t":23.4,"j0":25.3,"j3":-4.9,"j7":43.9,"j13":26.7,"q":0.946},{"t":23.6,"j0":25.6,"j3":-4.8,"j7":44.4,"j13":27.3,"q":0.937},{"t":23.8,"j0":25.7,"j3":-4.8,"j7":44.6,"j13":27.5,"q":0.931}]},"EP13":{"episode_id":"EP-20261201-013","task_type":"抓取-方块工件入箱","duration_s":24.0,"segments":[{"name":"接近","t_start":0.0,"t_end":8.0,"critical":false},{"name":"抓取","t_start":8.0,"t_end":12.0,"critical":true},{"name":"搬运","t_start":12.0,"t_end":20.0,"critical":false},{"name":"放置","t_start":20.0,"t_end":24.0,"critical":true}],"motion":{"avg_jerk":0.004,"peak_velocity_deg_s":40.1,"joint_limit_violations":[]},"vision":{"avg_tracking_quality":0.91,"min_tracking_quality":0.282,"occlusion_segments":[],"max_continuous_occlusion_s":0.0,"reflection_segments":[{"t_start":9.0,"t_end":10.5,"min_quality":0.282}],"frames":240},"task_result":{"grasp_success":true,"place_success":true},"series":[{"t":0.0,"j0":-32.9,"j3":-32.0,"j7":0.6,"j13":-41.5,"q":0.969},{"t":0.2,"j0":-32.9,"j3":-32.0,"j7":0.6,"j13":-41.5,"q":0.966},{"t":0.4,"j0":-32.9,"j3":-31.9,"j7":0.6,"j13":-41.5,"q":0.95},{"t":0.6,"j0":-32.9,"j3":-31.7,"j7":0.5,"j13":-41.4,"q":0.943},{"t":0.8,"j0":-32.8,"j3":-31.4,"j7":0.4,"j13":-41.4,"q":0.963},{"t":1.0,"j0":-32.7,"j3":-30.9,"j7":0.2,"j13":-41.3,"q":0.957},{"t":1.2,"j0":-32.6,"j3":-30.1,"j7":-0.1,"j13":-41.2,"q":0.933},{"t":1.4,"j0":-32.4,"j3":-29.1,"j7":-0.5,"j13":-41.0,"q":0.941},{"t":1.6,"j0":-32.1,"j3":-27.8,"j7":-1.0,"j13":-40.8,"q":0.957},{"t":1.8,"j0":-31.8,"j3":-26.3,"j7":-1.5,"j13":-40.5,"q":0.967},{"t":2.0,"j0":-31.5,"j3":-24.5,"j7":-2.2,"j13":-40.2,"q":0.955},{"t":2.2,"j0":-31.1,"j3":-22.5,"j7":-3.0,"j13":-39.9,"q":0.95},{"t":2.4,"j0":-30.7,"j3":-20.2,"j7":-3.8,"j13":-39.5,"q":0.968},{"t":2.6,"j0":-30.2,"j3":-17.7,"j7":-4.8,"j13":-39.1,"q":0.957},{"t":2.8,"j0":-29.6,"j3":-15.0,"j7":-5.8,"j13":-38.6,"q":0.933},{"t":3.0,"j0":-29.1,"j3":-12.1,"j7":-6.9,"j13":-38.2,"q":0.938},{"t":3.2,"j0":-28.5,"j3":-9.1,"j7":-8.0,"j13":-37.6,"q":0.933},{"t":3.4,"j0":-27.9,"j3":-5.9,"j7":-9.2,"j13":-37.1,"q":0.963},{"t":3.6,"j0":-27.2,"j3":-2.6,"j7":-10.5,"j13":-36.6,"q":0.965},{"t":3.8,"j0":-26.6,"j3":0.7,"j7":-11.7,"j13":-36.0,"q":0.954},{"t":4.0,"j0":-25.9,"j3":4.1,"j7":-13.0,"j13":-35.4,"q":0.948},{"t":4.2,"j0":-25.3,"j3":7.5,"j7":-14.3,"j13":-34.9,"q":0.946},{"t":4.4,"j0":-24.6,"j3":10.8,"j7":-15.5,"j13":-34.3,"q":0.932},{"t":4.6,"j0":-24.0,"j3":14.1,"j7":-16.8,"j13":-33.7,"q":0.94},{"t":4.8,"j0":-23.4,"j3":17.3,"j7":-18.0,"j13":-33.2,"q":0.937},{"t":5.0,"j0":-22.8,"j3":20.3,"j7":-19.1,"j13":-32.7,"q":0.959},{"t":5.2,"j0":-22.2,"j3":23.2,"j7":-20.2,"j13":-32.2,"q":0.958},{"t":5.4,"j0":-21.7,"j3":25.9,"j7":-21.2,"j13":-31.8,"q":0.944},{"t":5.6,"j0":-21.2,"j3":28.4,"j7":-22.2,"j13":-31.3,"q":0.951},{"t":5.8,"j0":-20.8,"j3":30.7,"j7":-23.0,"j13":-31.0,"q":0.944},{"t":6.0,"j0":-20.4,"j3":32.7,"j7":-23.8,"j13":-30.6,"q":0.951},{"t":6.2,"j0":-20.0,"j3":34.5,"j7":-24.4,"j13":-30.3,"q":0.965},{"t":6.4,"j0":-19.7,"j3":36.0,"j7":-25.0,"j13":-30.1,"q":0.934},{"t":6.6,"j0":-19.5,"j3":37.3,"j7":-25.5,"j13":-29.9,"q":0.951},{"t":6.8,"j0":-19.3,"j3":38.3,"j7":-25.9,"j13":-29.7,"q":0.944},{"t":7.0,"j0":-19.1,"j3":39.1,"j7":-26.2,"j13":-29.6,"q":0.942},{"t":7.2,"j0":-19.0,"j3":39.6,"j7":-26.4,"j13":-29.5,"q":0.937},{"t":7.4,"j0":-19.0,"j3":39.9,"j7":-26.5,"j13":-29.4,"q":0.94},{"t":7.6,"j0":-18.9,"j3":40.1,"j7":-26.6,"j13":-29.4,"q":0.932},{"t":7.8,"j0":-18.9,"j3":40.2,"j7":-26.6,"j13":-29.4,"q":0.947},{"t":8.0,"j0":-18.9,"j3":40.2,"j7":-26.6,"j13":-29.4,"q":0.947},{"t":8.2,"j0":-18.9,"j3":40.2,"j7":-26.6,"j13":-29.3,"q":0.936},{"t":8.4,"j0":-18.6,"j3":40.0,"j7":-26.7,"j13":-28.8,"q":0.944},{"t":8.6,"j0":-18.1,"j3":39.5,"j7":-26.9,"j13":-27.6,"q":0.945},{"t":8.8,"j0":-17.1,"j3":38.8,"j7":-27.4,"j13":-25.6,"q":0.964},{"t":9.0,"j0":-15.7,"j3":37.6,"j7":-28.0,"j13":-22.6,"q":0.329},{"t":9.2,"j0":-13.8,"j3":36.1,"j7":-28.7,"j13":-18.8,"q":0.283},{"t":9.4,"j0":-11.5,"j3":34.3,"j7":-29.7,"j13":-14.1,"q":0.301},{"t":9.6,"j0":-8.9,"j3":32.3,"j7":-30.8,"j13":-8.7,"q":0.363},{"t":9.8,"j0":-6.1,"j3":30.0,"j7":-32.0,"j13":-2.9,"q":0.364},{"t":10.0,"j0":-3.2,"j3":27.7,"j7":-33.2,"j13":3.1,"q":0.283},{"t":10.2,"j0":-0.2,"j3":25.4,"j7":-34.4,"j13":9.2,"q":0.372},{"t":10.4,"j0":2.6,"j3":23.2,"j7":-35.6,"j13":15.0,"q":0.311},{"t":10.6,"j0":5.2,"j3":21.1,"j7":-36.7,"j13":20.3,"q":0.949},{"t":10.8,"j0":7.5,"j3":19.3,"j7":-37.6,"j13":25.0,"q":0.939},{"t":11.0,"j0":9.3,"j3":17.8,"j7":-38.4,"j13":28.9,"q":0.974},{"t":11.2,"j0":10.8,"j3":16.7,"j7":-39.0,"j13":31.9,"q":0.946},{"t":11.4,"j0":11.8,"j3":15.9,"j7":-39.4,"j13":33.9,"q":0.97},{"t":11.6,"j0":12.3,"j3":15.4,"j7":-39.7,"j13":35.1,"q":0.932},{"t":11.8,"j0":12.6,"j3":15.3,"j7":-39.8,"j13":35.6,"q":0.951},{"t":12.0,"j0":12.6,"j3":15.2,"j7":-39.8,"j13":35.6,"q":0.97},{"t":12.2,"j0":12.6,"j3":15.2,"j7":-39.8,"j13":35.6,"q":0.954},{"t":12.4,"j0":12.6,"j3":15.2,"j7":-39.8,"j13":35.6,"q":0.935},{"t":12.6,"j0":12.5,"j3":15.2,"j7":-39.8,"j13":35.5,"q":0.954},{"t":12.8,"j0":12.3,"j3":15.3,"j7":-39.8,"j13":35.3,"q":0.942},{"t":13.0,"j0":12.0,"j3":15.3,"j7":-39.7,"j13":35.0,"q":0.964},{"t":13.2,"j0":11.5,"j3":15.3,"j7":-39.7,"j13":34.6,"q":0.93},{"t":13.4,"j0":11.0,"j3":15.4,"j7":-39.7,"j13":34.0,"q":0.952},{"t":13.6,"j0":10.2,"j3":15.5,"j7":-39.6,"j13":33.3,"q":0.947},{"t":13.8,"j0":9.4,"j3":15.6,"j7":-39.6,"j13":32.5,"q":0.948},{"t":14.0,"j0":8.4,"j3":15.7,"j7":-39.5,"j13":31.5,"q":0.951},{"t":14.2,"j0":7.2,"j3":15.8,"j7":-39.4,"j13":30.4,"q":0.975},{"t":14.4,"j0":6.0,"j3":15.9,"j7":-39.3,"j13":29.1,"q":0.939},{"t":14.6,"j0":4.5,"j3":16.1,"j7":-39.2,"j13":27.7,"q":0.958},{"t":14.8,"j0":3.0,"j3":16.2,"j7":-39.1,"j13":26.2,"q":0.933},{"t":15.0,"j0":1.4,"j3":16.4,"j7":-39.0,"j13":24.6,"q":0.945},{"t":15.2,"j0":-0.3,"j3":16.6,"j7":-38.9,"j13":22.9,"q":0.942},{"t":15.4,"j0":-2.1,"j3":16.8,"j7":-38.7,"j13":21.1,"q":0.968},{"t":15.6,"j0":-4.0,"j3":17.0,"j7":-38.6,"j13":19.3,"q":0.965},{"t":15.8,"j0":-5.9,"j3":17.2,"j7":-38.5,"j13":17.5,"q":0.951},{"t":16.0,"j0":-7.8,"j3":17.4,"j7":-38.3,"j13":15.6,"q":0.943},{"t":16.2,"j0":-9.7,"j3":17.6,"j7":-38.2,"j13":13.7,"q":0.97},{"t":16.4,"j0":-11.6,"j3":17.8,"j7":-38.1,"j13":11.9,"q":0.955},{"t":16.6,"j0":-13.5,"j3":17.9,"j7":-37.9,"j13":10.0,"q":0.937},{"t":16.8,"j0":-15.2,"j3":18.1,"j7":-37.8,"j13":8.3,"q":0.934},{"t":17.0,"j0":-17.0,"j3":18.3,"j7":-37.7,"j13":6.6,"q":0.931},{"t":17.2,"j0":-18.6,"j3":18.5,"j7":-37.6,"j13":5.0,"q":0.96},{"t":17.4,"j0":-20.1,"j3":18.6,"j7":-37.4,"j13":3.5,"q":0.936},{"t":17.6,"j0":-21.6,"j3":18.8,"j7":-37.3,"j13":2.1,"q":0.965},{"t":17.8,"j0":-22.8,"j3":18.9,"j7":-37.2,"j13":0.8,"q":0.969},{"t":18.0,"j0":-24.0,"j3":19.0,"j7":-37.2,"j13":-0.3,"q":0.939},{"t":18.2,"j0":-25.0,"j3":19.1,"j7":-37.1,"j13":-1.3,"q":0.959},{"t":18.4,"j0":-25.8,"j3":19.2,"j7":-37.0,"j13":-2.1,"q":0.957},{"t":18.6,"j0":-26.6,"j3":19.3,"j7":-37.0,"j13":-2.8,"q":0.946},{"t":18.8,"j0":-27.1,"j3":19.4,"j7":-36.9,"j13":-3.4,"q":0.938},{"t":19.0,"j0":-27.6,"j3":19.4,"j7":-36.9,"j13":-3.8,"q":0.937},{"t":19.2,"j0":-27.9,"j3":19.4,"j7":-36.9,"j13":-4.1,"q":0.934},{"t":19.4,"j0":-28.1,"j3":19.5,"j7":-36.9,"j13":-4.3,"q":0.951},{"t":19.6,"j0":-28.2,"j3":19.5,"j7":-36.9,"j13":-4.4,"q":0.948},{"t":19.8,"j0":-28.2,"j3":19.5,"j7":-36.9,"j13":-4.4,"q":0.947},{"t":20.0,"j0":-28.2,"j3":19.5,"j7":-36.9,"j13":-4.4,"q":0.953},{"t":20.2,"j0":-28.1,"j3":19.5,"j7":-36.8,"j13":-4.4,"q":0.964},{"t":20.4,"j0":-27.7,"j3":19.5,"j7":-36.3,"j13":-4.1,"q":0.97},{"t":20.6,"j0":-26.6,"j3":19.5,"j7":-35.1,"j13":-3.3,"q":0.956},{"t":20.8,"j0":-24.7,"j3":19.5,"j7":-32.9,"j13":-1.9,"q":0.959},{"t":21.0,"j0":-22.0,"j3":19.5,"j7":-29.9,"j13":0.1,"q":0.95},{"t":21.2,"j0":-18.4,"j3":19.4,"j7":-25.8,"j13":2.8,"q":0.969},{"t":21.4,"j0":-14.1,"j3":19.4,"j7":-21.0,"j13":6.0,"q":0.966},{"t":21.6,"j0":-9.2,"j3":19.4,"j7":-15.4,"j13":9.6,"q":0.933},{"t":21.8,"j0":-3.8,"j3":19.4,"j7":-9.3,"j13":13.6,"q":0.958},{"t":22.0,"j0":1.8,"j3":19.3,"j7":-3.0,"j13":17.7,"q":0.963},{"t":22.2,"j0":7.4,"j3":19.3,"j7":3.2,"j13":21.9,"q":0.963},{"t":22.4,"j0":12.7,"j3":19.3,"j7":9.3,"j13":25.8,"q":0.968},{"t":22.6,"j0":17.7,"j3":19.3,"j7":14.9,"j13":29.5,"q":0.936},{"t":22.8,"j0":22.0,"j3":19.2,"j7":19.7,"j13":32.7,"q":0.968},{"t":23.0,"j0":25.6,"j3":19.2,"j7":23.8,"j13":35.3,"q":0.953},{"t":23.2,"j0":28.3,"j3":19.2,"j7":26.8,"j13":37.3,"q":0.936},{"t":23.4,"j0":30.2,"j3":19.2,"j7":29.0,"j13":38.7,"q":0.953},{"t":23.6,"j0":31.2,"j3":19.2,"j7":30.2,"j13":39.5,"q":0.964},{"t":23.8,"j0":31.7,"j3":19.2,"j7":30.7,"j13":39.8,"q":0.962}]}};
+/* ============ 数据层（在线版：自登录调 API；离线版：构建时替换为快照） ============ */
+let TOKEN = sessionStorage.getItem('qc_demo_token') || '';
+const IS_SNAPSHOT = typeof SNAPSHOT !== 'undefined';
+async function apiGet(url) {
+  const r = await fetch(url, { headers: { Authorization: 'Bearer ' + TOKEN } });
+  if (r.status === 401) {
+    const lr = await fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'admin', password: '123456' }) });
+    TOKEN = (await lr.json()).token; sessionStorage.setItem('qc_demo_token', TOKEN);
+    return (await fetch(url, { headers: { Authorization: 'Bearer ' + TOKEN } })).json();
+  }
+  return r.json();
+}
+
+/* ============ 流水线 ============ */
+const STEPS = [
+  { lb: '智能体质检', sb: '产物：判定报告' },
+  { lb: '发现异常',   sb: '产物：双时间轴' },
+  { lb: '提案评审',   sb: '产物：分歧表' },
+  { lb: '人工决策',   sb: '产物：主管回执' },
+  { lb: '规则生效',   sb: '产物：新旧规则' },
+  { lb: '重判验收',   sb: '产物：复检对照' },
+];
+let cur = 0;
+const pipe = document.getElementById('pipe');
+STEPS.forEach((s, i) => {
+  const d = document.createElement('div');
+  d.className = 'step' + (i === 0 ? ' active' : '');
+  d.onclick = () => go(i);
+  d.innerHTML = `<div class="no">${i + 1}</div><div class="lb">${s.lb}</div><div class="sb">${s.sb}</div>`;
+  pipe.appendChild(d);
+  if (i < 5) { const a = document.createElement('div'); a.className = 'arr'; a.textContent = '→'; pipe.appendChild(a); }
+});
+document.getElementById('prevBtn').onclick = () => go(Math.max(0, cur - 1));
+document.getElementById('nextBtn').onclick = () => go(Math.min(5, cur + 1));
+document.getElementById('pageUrl').textContent = location.href.split('?')[0] + '?proposal=PROP-2026-001';
+
+function go(i, focusEid) {
+  cur = i;
+  document.querySelectorAll('.step').forEach((el, j) =>
+    el.className = 'step' + (j === i ? ' active' : j < i ? ' done' : ''));
+  document.getElementById('prevBtn').style.visibility = i === 0 ? 'hidden' : 'visible';
+  document.getElementById('nextBtn').style.visibility = i === 5 ? 'hidden' : 'visible';
+  document.getElementById('stepInfo').textContent = `步骤 ${i + 1} / 6 · ${STEPS[i].lb}`;
+  render(i, focusEid);
+  if (history.replaceState) history.replaceState(null, '', '?proposal=PROP-2026-001&step=' + (i + 1));
+}
+
+/* ============ 数据加载 ============ */
+let EVO = null, EP11 = null, EP13 = null;
+const byId = id => (EVO.evidence || []).find(e => e.episode_id === id);
+async function loadAll() {
+  try {
+    if (IS_SNAPSHOT) { EVO = SNAPSHOT.EVO; EP11 = SNAPSHOT.EP11; EP13 = SNAPSHOT.EP13; }
+    else {
+      EVO = await apiGet('/api/qc/evolution?proposal_id=PROP-2026-001');
+      [EP11, EP13] = await Promise.all([
+        apiGet('/api/qc/episode/EP-20261201-011'),
+        apiGet('/api/qc/episode/EP-20261201-013')]);
+    }
+    const confirmed = EVO.proposal && EVO.proposal.status === 'confirmed';
+    const pt = document.getElementById('propTag');
+    pt.textContent = confirmed ? '提案已生效' : '提案待质检主管确认';
+    pt.className = 'badge ' + (confirmed ? 'live' : 'prop');
+    const rev = (EVO.evolved.revisions || [])[0];
+    if (rev) { const t = document.getElementById('revTag'); t.style.display = ''; t.textContent = rev.revision_id + ' · 规范' + rev.spec_version; }
+    if (IS_SNAPSHOT) { const b = document.getElementById('srcBadge'); b.className = 'badge snap'; b.textContent = '快照回放 · 构建时数据快照'; }
+    renderHero();
+    const q = new URLSearchParams(location.search);
+    go(Math.min(5, Math.max(0, (parseInt(q.get('step')) || 1) - 1)));
+  } catch (e) {
+    document.getElementById('content').innerHTML =
+      `<div style="text-align:center;color:#c0392b;padding:60px 0;font-size:13px">数据加载失败：${e.message}<br>请确认 ops-platform(:8001) 已启动</div>`;
+  }
+}
+
+/* ============ 首屏双卡 ============ */
+function renderHero() {
+  const e11 = byId('EP-20261201-011'), e13 = byId('EP-20261201-013');
+  const rc = e => e.recheck;
+  const card = (e, task, crit) => {
+    const r = e.reflection_segments[0];
+    const rec = rc(e);
+    return `<div class="ep">
+      <span class="id">${e.episode_id.slice(-3)}</span><span class="task">${task}</span>
+      <div class="row"><span class="k">全程平均质量</span><span class="num">${e.avg_tracking_quality}（达标 ≥0.80）</span></div>
+      <div class="row"><span class="k">反光段最低质量</span><span class="num" style="color:#c0392b">${r.min_quality}（&lt;0.50）</span></div>
+      <div class="hit ${crit ? 'c' : 'a'}">反光发生在 <span class="when">${r.t_start}–${r.t_end}s</span> · ${crit ? '抓取关键段' : '接近段（非关键）'}</div>
+      ${rec
+        ? `<span class="verdict ${rec.new_verdict === '不合格' ? 'fail' : 're'}">${rec.new_verdict}<small>（复检记录 ${rec.record_id}）</small></span>`
+        : `<span class="verdict re">待复检</span>`}
+    </div>`;
+  };
+  document.getElementById('heroDuo').innerHTML =
+    card(e11, '抽屉取物', false) + card(e13, '抓取方块入箱', true);
+}
+
+/* ============ SVG 图（②步核心：质量曲线 + 关节轨迹联动，支持 scrub 拖动） ============ */
+function qualitySVG(ep, refl, opts) {
+  const W = 560, H = 210, L = 40, R = 10, T = 14, B = 26;
+  const x = t => L + (t / 24) * (W - L - R);
+  const y = q => T + (1 - q) * (H - T - B);
+  const crit = (ep.segments || []).filter(s => s.critical);
+  const mn = ep.series.reduce((m, p) => (p.q < m.q ? p : m), ep.series[0]);
+  let s = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;touch-action:none" data-qa="1">`;
+  s += `<defs><pattern id="crt${opts.uid}" width="8" height="8" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
+        <rect width="8" height="8" fill="#eaf3f4"/><line x1="0" y1="0" x2="0" y2="8" stroke="#cfe0e2" stroke-width="2.5"/></pattern></defs>`;
+  crit.forEach(c => s += `<rect x="${x(c.t_start)}" y="${T}" width="${x(c.t_end) - x(c.t_start)}" height="${H - T - B}" fill="url(#crt${opts.uid})"/>`);
+  crit.forEach(c => s += `<text x="${(x(c.t_start) + x(c.t_end)) / 2}" y="${T + 11}" font-size="10" fill="#0a5c64" text-anchor="middle" font-weight="600">${c.name}·关键</text>`);
+  if (refl) {
+    s += `<rect x="${x(refl.t_start)}" y="${T}" width="${x(refl.t_end) - x(refl.t_start)}" height="${H - T - B}" fill="#f5a623" opacity="0.42"/>`;
+    s += `<text x="${(x(refl.t_start) + x(refl.t_end)) / 2}" y="${H - 8}" font-size="10.5" fill="#b97a10" text-anchor="middle" font-weight="700">反光 ${refl.t_start}–${refl.t_end}s</text>`;
+  }
+  s += `<line x1="${L}" y1="${y(0.80)}" x2="${W - R}" y2="${y(0.80)}" stroke="#2e8b57" stroke-dasharray="5 4" stroke-width="1.2"/>`;
+  s += `<text x="${W - R}" y="${y(0.80) - 4}" font-size="10.5" fill="#2e8b57" text-anchor="end">全程均值阈值 0.80</text>`;
+  s += `<line x1="${L}" y1="${y(0.50)}" x2="${W - R}" y2="${y(0.50)}" stroke="#f5a623" stroke-dasharray="5 4" stroke-width="1.2"/>`;
+  s += `<text x="${W - R}" y="${y(0.50) - 4}" font-size="10.5" fill="#b97a10" text-anchor="end">反光段阈值 0.50</text>`;
+  s += `<polyline points="${ep.series.map(p => `${x(p.t).toFixed(1)},${y(p.q).toFixed(1)}`).join(' ')}" fill="none" stroke="#0e7c86" stroke-width="1.8"/>`;
+  s += `<circle cx="${x(mn.t)}" cy="${y(mn.q)}" r="4.5" fill="#c0392b"/>`;
+  s += `<text x="${x(mn.t)}" y="${y(mn.q) - 9}" font-size="11.5" fill="#c0392b" text-anchor="middle" font-weight="700">${mn.t}s · ${mn.q}</text>`;
+  for (let t = 0; t <= 24; t += 4) s += `<text x="${x(t)}" y="${H - 8}" font-size="9.5" fill="#9aa6b1" text-anchor="middle">${t}s</text>`;
+  s += `<line class="cursor" x1="-10" y1="${T}" x2="-10" y2="${H - B}" stroke="#2563a8" stroke-width="1.4" opacity="0.9"/>`;
+  s += `</svg>`;
+  return s;
+}
+function trajSVG(ep) {
+  const W = 560, H = 130, L = 40, R = 10, T = 8, B = 18;
+  const x = t => L + (t / 24) * (W - L - R);
+  const keys = ['j0', 'j3', 'j7', 'j13'], colors = ['#0e7c86', '#2563a8', '#7a5aa8', '#b97a10'];
+  const all = ep.series.flatMap(p => keys.map(k => p[k]));
+  const lo = Math.min(...all) - 5, hi = Math.max(...all) + 5;
+  const y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  let s = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;touch-action:none" data-qa="1">`;
+  keys.forEach((k, i) => s += `<polyline points="${ep.series.map(p => `${x(p.t).toFixed(1)},${y(p[k]).toFixed(1)}`).join(' ')}" fill="none" stroke="${colors[i]}" stroke-width="1.4" opacity="0.9"/>`);
+  for (let t = 0; t <= 24; t += 4) s += `<text x="${x(t)}" y="${H - 4}" font-size="9.5" fill="#9aa6b1" text-anchor="middle">${t}s</text>`;
+  s += `<line class="cursor" x1="-10" y1="${T}" x2="-10" y2="${H - B}" stroke="#2563a8" stroke-width="1.4" opacity="0.9"/>`;
+  s += `</svg>`;
+  return s;
+}
+/* scrub 拖动：同列质量图与轨迹图游标同步；松手时把时刻写入 URL（可分享任一时刻的链接） */
+function bindCursor(colEl) {
+  const svgs = colEl.querySelectorAll('svg[data-qa]');
+  let dragging = false;
+  const setT = (svg, clientX) => {
+    const r = svg.getBoundingClientRect();
+    const vx = (clientX - r.left) / r.width * 560;
+    const t = Math.max(0, Math.min(24, (vx - 40) / 500 * 24));
+    svgs.forEach(s2 => {
+      const c = s2.querySelector('.cursor');
+      if (c) { c.setAttribute('x1', 40 + t / 24 * 500); c.setAttribute('x2', 40 + t / 24 * 500); }
+    });
+    return t;
+  };
+  svgs.forEach(svg => {
+    svg.addEventListener('pointerdown', e => { dragging = true; setT(svg, e.clientX); });
+    svg.addEventListener('pointermove', e => { if (dragging) setT(svg, e.clientX); });
+  });
+  document.addEventListener('pointerup', () => {
+    if (!dragging) return; dragging = false;
+    const c = svgs[0] && svgs[0].querySelector('.cursor');
+    if (c && history.replaceState) {
+      const t = ((parseFloat(c.getAttribute('x1')) - 40) / 500 * 24).toFixed(1);
+      history.replaceState(null, '', `?proposal=PROP-2026-001&step=2&t=${t}`);
+    }
+  });
+}
+/* episode 数据缓存（在线版可拉取任意样本；离线版仅快照内样本） */
+const epCache = {};
+function getEp(eid) {
+  if (epCache[eid]) return Promise.resolve(epCache[eid]);
+  if (eid === 'EP-20261201-011' && EP11) { epCache[eid] = EP11; return Promise.resolve(EP11); }
+  if (eid === 'EP-20261201-013' && EP13) { epCache[eid] = EP13; return Promise.resolve(EP13); }
+  if (IS_SNAPSHOT) return Promise.resolve(null);
+  return apiGet('/api/qc/episode/' + eid).then(d => (epCache[eid] = d));
+}
+function reflOf(eid) {
+  const e = byId(eid);
+  return e && e.reflection_segments[0] ? e.reflection_segments[0] : null;
+}
+const EP_TASKS = { 'EP-20261201-011': '抽屉取物', 'EP-20261201-012': '抽屉取物', 'EP-20261201-013': '抓取方块入箱', 'EP-20261201-001': '抓取-圆柱工件入箱' };
+
+/* ② 发现异常：共用时间轴 + scrub 拖动 + 样本切换 + 时刻深链接 */
+async function renderStep2(focusEid) {
+  const tParam = parseFloat(new URLSearchParams(location.search).get('t'));  // 立即捕获（go 的 replaceState 会改写 URL）
+  const selectable = IS_SNAPSHOT
+    ? ['EP-20261201-011', 'EP-20261201-013']
+    : ['EP-20261201-011', 'EP-20261201-012', 'EP-20261201-013', 'EP-20261201-001'];
+  const selOpts = cur2 => selectable.map(id =>
+    `<option value="${id}" ${id === cur2 ? 'selected' : ''}>${id.slice(-3)}${id.endsWith('-001') ? '（对照样本）' : ''}</option>`).join('');
+  const colHtml = (ep, eid, focus) => {
+    const refl = reflOf(eid);
+    const ev = byId(eid);
+    const sub = refl
+      ? `平均 ${ev.avg_tracking_quality} · 反光段最低 <b class="num" style="color:#c0392b">${refl.min_quality}</b> · ${refl.in_critical_segment ? '关键段命中' : '非关键段'}`
+      : (ev ? '证据样本（无反光标记）' : '对照样本：未命中反光条件，新旧口径判定一致');
+    return `<div class="col" ${focus ? 'style="outline:2px solid #f5a623;outline-offset:2px;border-radius:10px"' : ''}>
+      <div class="cap"><span class="id">${eid.slice(-3)}</span><span class="seg">${EP_TASKS[eid] || ''}</span>
+        <select class="epsel" style="margin-left:auto;font-size:12px;border:1px solid #c9d2dc;border-radius:6px;padding:2px 6px;color:#24313f">${selOpts(eid)}</select></div>
+      <div style="font-size:12px;color:#5b6b7b;margin-top:2px">${sub}</div>
+      ${qualitySVG(ep, refl, { uid: eid.slice(-3) })}
+      <span class="traj-tg" onclick="const t=this.parentNode.querySelector('.traj');t.style.display=t.style.display==='none'?'block':'none';this.textContent=t.style.display==='none'?'▸ 展开同一时刻的关节轨迹':'▾ 收起关节轨迹'">▸ 展开同一时刻的关节轨迹</span>
+      <div class="traj" style="display:none;margin-top:6px">
+        <div style="font-size:11px;color:#9aa6b1;margin-bottom:2px">关节角度 J0 / J3 / J7 / J13（°，与上方共用时间轴，拖动任意图可联动定位）</div>
+        ${trajSVG(ep)}
+      </div>
+    </div>`;
+  };
+  const left = focusEid === 'EP-20261201-013' ? 'EP-20261201-013' : 'EP-20261201-011';
+  const right = left === 'EP-20261201-011' ? 'EP-20261201-013' : 'EP-20261201-011';
+  const [le, re] = await Promise.all([getEp(left), getEp(right)]);
+  content.innerHTML = `
+    <h3>② 发现异常 —— 共用时间轴（可拖动、可切换样本、可分享时刻）</h3>
+    <div class="desc">质量曲线为深青，<b style="color:#b97a10">琥珀色为反光区间</b>，斜纹底为关键任务段（抓取/放置）。两个阈值各管一段：<b style="color:#2e8b57">0.80 管全程均值</b>、<b style="color:#b97a10">0.50 管反光段最低值</b>——旧规则只看前者，两条都判合格。<b>拖动曲线可定位任意时刻</b>（联动关节轨迹），松手后地址栏含时刻参数，可直接分享该时刻。</div>
+    <div class="lg">
+      <span><i style="background:#f5a623;opacity:.45"></i>反光区间</span>
+      <span><i style="background:#eaf3f4;border:1px solid #cfe0e2"></i>关键任务段</span>
+      <span><i style="background:#0e7c86"></i>跟踪质量流</span>
+      <span class="th">-- 均值阈值 0.80</span><span class="th2">-- 反光段阈值 0.50</span>
+      <span><i style="background:#c0392b;border-radius:50%"></i>段内最低点</span>
+    </div>
+    <div class="twin">
+      <div id="colL">${colHtml(le, left, focusEid === left)}</div>
+      <div id="colR">${colHtml(re, right, focusEid === right)}</div>
+    </div>`;
+  document.querySelectorAll('.twin .col').forEach(bindCursor);
+  // 样本切换（LeRobot step-through-episodes）
+  document.querySelectorAll('.epsel').forEach(sel =>
+    sel.addEventListener('change', async () => {
+      const colEl = sel.closest('.col');
+      const eid = sel.value;
+      const ep = await getEp(eid);
+      if (!ep) return;
+      colEl.outerHTML = colHtml(ep, eid, false).replace('<div class="col"', '<div class="col" data-swapped="1"');
+      const swapped = document.querySelector('[data-swapped]');
+      swapped.removeAttribute('data-swapped');
+      bindCursor(swapped);
+      swapped.querySelector('.epsel').addEventListener('change', () => {});
+    }));
+  // 时刻深链接恢复（share a link to any moment）
+  if (tParam >= 0 && tParam <= 24) {
+    document.querySelectorAll('.twin svg[data-qa] .cursor').forEach(c => {
+      c.setAttribute('x1', 40 + tParam / 24 * 500); c.setAttribute('x2', 40 + tParam / 24 * 500);
+    });
+  }
+}
+
+/* ============ 六步渲染 ============ */
+const content = document.getElementById('content');
+function render(i, focusEid) {
+  [renderStep1, renderStep2, renderStep3, renderStep4, renderStep5, renderStep6][i](focusEid);
+}
+
+/* ① 智能体质检：输入 + 三类证据 + 现行条款结论 */
+function renderStep1() {
+  const e11 = byId('EP-20261201-011');
+  const m = EP11.motion, v = EP11.vision, tr = EP11.task_result;
+  content.innerHTML = `
+    <h3>① 智能体质检 —— EP-011 的取证与现行结论</h3>
+    <div class="desc">质检员提交示教记录编号，智能体组织工具从<b>轨迹流、视觉质量流、任务标注</b>三类数据重算指标，按现行规范条款逐条比对。判定依据来自工具重算而非模型记忆。</div>
+    <div class="evgrid">
+      <div class="evcard"><div class="t">轨迹证据<small>trajectory_analysis 重算</small></div>
+        <div class="m"><span class="k">平均归一化 jerk</span><span class="num">${m.avg_jerk}（≤0.60）</span></div>
+        <div class="m"><span class="k">峰值关节速度</span><span class="num">${m.peak_velocity_deg_s}°/s（≤120）</span></div>
+        <div class="m"><span class="k">关节限位违规</span><span class="num">无</span></div></div>
+      <div class="evcard"><div class="t">视觉证据<small>vision_analysis 重算</small></div>
+        <div class="m"><span class="k">全程平均质量</span><span class="num">${v.avg_tracking_quality}（≥0.80）</span></div>
+        <div class="m"><span class="k">最长连续遮挡</span><span class="num">${v.max_continuous_occlusion_s}s（≤2.0）</span></div>
+        <div class="m"><span class="k">反光段最低质量</span><span class="num" style="color:#c0392b">${v.min_tracking_quality}</span></div></div>
+      <div class="evcard"><div class="t">任务标注<small>episode_detail 读取</small></div>
+        <div class="m"><span class="k">抓取</span><span class="num">${tr.grasp_success ? '成功' : '失败'}</span></div>
+        <div class="m"><span class="k">放置</span><span class="num">${tr.place_success ? '成功' : '失败'}</span></div>
+        <div class="m"><span class="k">任务段</span><span class="num">接近→抓取→搬运→放置</span></div></div>
+    </div>
+    <table class="clause-tb">
+      <tr><th>现行条款（V1）</th><th>检查内容</th><th>实测</th><th>比对</th></tr>
+      <tr><td>3.1 轨迹平滑度</td><td>jerk ≤ 0.60，峰值 ≤ 120°/s</td><td class="num">${m.avg_jerk} / ${m.peak_velocity_deg_s}°/s</td><td class="pass">通过</td></tr>
+      <tr><td>3.2 任务完成</td><td>抓取、放置全部成功</td><td>全部成功</td><td class="pass">通过</td></tr>
+      <tr><td>3.3 视觉跟踪</td><td>均值 ≥ 0.80，连续遮挡 ≤ 2.0s</td><td class="num">${v.avg_tracking_quality} / ${v.max_continuous_occlusion_s}s</td><td class="pass">通过</td></tr>
+      <tr><td>3.4 关节限位</td><td>不超限位</td><td>未超限</td><td class="pass">通过</td></tr>
+    </table>
+    <div style="margin-top:12px"><span class="st pass" style="font-size:13.5px">现行条款结论：合格（台账 ${e11.old_verdict}）</span></div>
+    <div class="preview">⚠ 候选条款 3.5 预演：反光段（${e11.reflection_segments[0].t_start}–${e11.reflection_segments[0].t_end}s）最低质量 ${v.min_tracking_quality} &lt; 0.50 —— 现行条款覆盖不足，该模式已进入提案流程（见第③步）。</div>
+    ${IS_SNAPSHOT
+      ? `<div class="linkbar">快照回放版不含实时对话；现场可在 Nexent 前端用话术「请对 EP-011 进行质检判定」复现本步。</div>`
+      : `<div class="linkbar">在 Nexent 前端对话复现此判定（话术：请对 EP-011 进行质检判定，并用知识库检索条款3.3的规范原文确认阈值）→
+         <a href="http://${location.hostname}:3000/zh/newchat?agent_id=3" target="_blank" style="color:#0e7c86">打开对话</a></div>`}`;
+}
+
+/* ③ 提案评审：分歧表 */
+function renderStep3() {
+  const [mq, alg, col] = EVO.memos;
+  const cell = (txt, tag) => `<td><span class="tag-t ${tag === 'f' ? 'f' : tag === 'v' ? 'v' : 'j'}">${tag === 'f' ? '实测' : tag === 'v' ? '待验证' : '判断'}</span>${txt}</td>`;
+  content.innerHTML = `
+    <h3>③ 提案评审 —— 三种业务视角的分歧表</h3>
+    <div class="desc">针对候选提案 PROP-2026-001（反光跟踪丢失），系统按<b>数据质量、算法（数据消费方）、采集生产</b>三种视角，基于证据样本实测数据生成结构化意见（程序生成，非模型编造）。每项标注它是<b>实测事实、专业判断还是待验证事项</b>。分歧由质检主管裁决。</div>
+    <table class="dv-tb">
+      <tr><th>议题</th><th>数据质量视角<div class="sub">${mq.role}</div></th><th>算法视角<div class="sub">${alg.role}</div></th><th>采集生产视角<div class="sub">${col.role}</div></th></tr>
+      <tr><td class="topic">新条款是否必要</td>
+        ${cell('3 条样本均值达标但反光段最低仅 ' + EVO.evidence_facts.worst_reflection_quality + '，现行 3.3 漏检', 'f')}
+        ${cell('反光段污染观测编码，关键段缺陷影响策略成功率最大', 'j')}
+        ${cell('根因是 3 号工位灯光直射金属工件（值班交接记录佐证）', 'f')}</tr>
+      <tr><td class="topic">阈值 0.50 是否合适</td>
+        ${cell('按提案阈值执行，生效后复检验证', 'j')}
+        ${cell('先执行一个月，统计补采率与训练收益后再校准', 'v')}
+        ${cell('换哑光工装可从源头消除，整改后触发率趋零', 'j')}</tr>
+      <tr><td class="topic">历史样本是否复检</td>
+        ${cell('建议对历史 episode 执行一次全量复检', 'j')}
+        ${cell('建议与关键段保护（4.3）联动：关键段整条重采、非关键段局部补采', 'j')}
+        ${cell('建议历史数据只标记不复检，保护当期合格率指标', 'j')}</tr>
+      <tr><td class="topic">采集端过渡期</td>
+        ${cell('生效即执行', 'j')}
+        ${cell('生效即执行', 'j')}
+        ${cell('建议给采集端一周过渡期，先整改工位灯光', 'j')}</tr>
+    </table>
+    <div class="dv-focus">核心分歧：<b>历史样本全量复检还是只标记不复检</b>——数据质量视角主张复检以清理训练集，采集生产视角主张只标记以保护产能指标。该分歧未由系统裁决，交由质检主管在第④步决定。</div>`;
+}
+
+/* ④ 人工决策：回执 + 建议/批准分列 */
+function renderStep4() {
+  const p = (EVO.evolved.proposal || {});
+  const rev = (EVO.evolved.revisions || [])[0] || {};
+  const confirmed = EVO.proposal && EVO.proposal.status === 'confirmed';
+  content.innerHTML = `
+    <h3>④ 人工决策 —— 质检主管回执</h3>
+    <div class="desc">规则变更必须人工授权。${confirmed ? '当前提案已生效，以下为实际回执。' : '当前运行态为待审（演示中经智能体确认后生效），以下为决议回放。'}建议与批准事项分列：未被写入决议的评审建议保留为意见，不冒充批准事实。</div>
+    <div class="rc"><table>
+      <tr><td class="k">批准人</td><td><b>${p.reviewed_by}</b>（质检主管）</td></tr>
+      <tr><td class="k">批准时间</td><td class="num">${p.reviewed_at}</td></tr>
+      <tr><td class="k">提案编号</td><td class="num">PROP-2026-001</td></tr>
+      <tr><td class="k">修订标识</td><td class="num">${rev.revision_id || '—'} · 条款${rev.clause || '—'} · 规范${rev.spec_version || '—'}</td></tr>
+      <tr><td class="k">决议原文</td><td>${p.review_comment || '—'}</td></tr>
+    </table></div>
+    <div class="two">
+      <div class="col ap"><h4>✓ 实际批准事项（写入决议）</h4><ul>
+        <li>将「反光跟踪丢失」并入缺陷本体，作为 DT-05 / 条款 3.5</li>
+        <li>同步生效关键段保护（条款 4.3）的处置分支</li>
+      </ul></div>
+      <div class="col sug"><h4>评审建议（未写入决议，保留为意见）</h4><ul>
+        <li>历史 episode 全量复检 —— 数据质量视角</li>
+        <li>阈值 0.50 试运行一个月后校准 —— 算法视角</li>
+        <li>采集端一周过渡期 —— 采集生产视角</li>
+      </ul></div>
+    </div>`;
+}
+
+/* ⑤ 规则生效：新旧并排 + 关联链 */
+function renderStep5() {
+  content.innerHTML = `
+    <h3>⑤ 规则生效 —— 新旧规则对照</h3>
+    <div class="desc">主管批准后，新缺陷类型 DT-05 并入本体（缺陷类型 4→5 种）。V1 旧口径完整保留用于逐例对照；V2 为预先实现、经批准启用的判定逻辑。</div>
+    <div class="rule2">
+      <div class="col old"><h4>旧规则 V1（保留作对照）</h4>
+        3.1 轨迹平滑度：jerk ≤ 0.60，峰值 ≤ 120°/s<br>
+        3.2 任务完成：抓取/放置全部成功<br>
+        3.3 视觉跟踪：全程均值 ≥ 0.80，连续遮挡 ≤ 2.0s<br>
+        3.4 关节限位：不超限位<br>
+        <span style="color:#8794a1">→ 反光段局部骤降时漏检</span></div>
+      <div class="col new"><h4>新增条件 V2（经批准启用）</h4>
+        <b>3.5 反光段跟踪丢失</b>：反光标记段内最低质量 &lt; 0.50，单独计<br>
+        <b>4.3 关键段保护</b>：关键段（抓取/放置）内命中 → 不合格，整条重采；非关键段 → 需补采，局部补采 + 换哑光工装<br>
+        <span style="color:#0a5c64">→ EP-011 非关键段：需补采 ｜ EP-013 关键段：不合格</span></div>
+    </div>
+    <div class="chain">
+      <span class="nd" style="cursor:pointer;border-color:#cfe3e6;background:#f2f8f9" onclick="const p=document.getElementById('dt05panel');p.style.display=p.style.display==='none'?'block':'none'">缺陷类型 <b>DT-05 反光跟踪丢失</b> <span style="color:#0e7c86">▾ 修订历史与讨论</span></span><span class="ar">←</span>
+      <span class="nd">提案 <b>PROP-2026-001</b>（证据 EP-011/012/013）</span><span class="ar">←</span>
+      <span class="nd">主管批准 → 修订 <b>REV-2026-001</b></span><span class="ar">→</span>
+      <span class="nd">条款 <b>3.5</b> + 关键段保护 <b>4.3</b></span>
+    </div>
+    <div id="dt05panel" style="display:none;margin-top:12px;border:1.5px solid #cfe3e6;border-radius:10px;background:#f8fbfc;padding:14px 18px">
+      <div style="font-size:13px;font-weight:700;color:#0a5c64;margin-bottom:8px">DT-05 条目：修订历史与关联讨论（WebProtégé 式条目留痕）</div>
+      <table style="width:100%;border-collapse:collapse;font-size:12.5px">
+        <tr><td style="padding:5px 4px;color:#5b6b7b;width:110px">创建（唯一修订）</td>
+            <td style="padding:5px 4px">REV-2026-001 · 由主管 ${(EVO.evolved.proposal || {}).reviewed_by} 于 ${(EVO.evolved.proposal || {}).reviewed_at} 批准并入 · 来源提案 PROP-2026-001 · 规范 V2.0</td></tr>
+        <tr><td style="padding:5px 4px;color:#5b6b7b">关联讨论（三视角）</td>
+            <td style="padding:5px 4px">${(EVO.memos || []).map(m => `<b>${m.role}</b>（${m.stance}）：${m.key_points[0]}`).join('<br>')}</td></tr>
+        <tr><td style="padding:5px 4px;color:#5b6b7b">证据样本</td>
+            <td style="padding:5px 4px">EP-011 / EP-012 / EP-013（反光段最低质量 ${(EVO.evidence_facts || {}).worst_reflection_quality}）</td></tr>
+      </table>
+      <div style="margin-top:8px;font-size:12px"><a style="color:#0e7c86;cursor:pointer" onclick="go(2)">查看完整分歧表 →</a>　<a style="color:#0e7c86;cursor:pointer" onclick="go(3)">查看主管回执 →</a></div>
+    </div>
+    <div class="vt-note">点击链上任一标识，可在开源仓库与本体快照中查到对应记录：提案见 ontology.json，修订见 ontology.evolved.json（revisions 字段）。</div>`;
+}
+
+/* ⑥ 重判验收：逐例表 + 下钻 */
+function renderStep6() {
+  const evs = EVO.evidence || [];
+  const ctl = EVO.control;
+  const rows = evs.map(e => {
+    const rc = e.recheck;
+    const refl = e.reflection_segments[0];
+    const st = (v) => `<span class="st ${v === '合格' ? 'pass' : v === '需补采' ? 're' : 'fail'}">${v}</span>`;
+    const decision = rc
+      ? (rc.new_verdict === e.v2_expected.verdict
+          ? '<span class="st pass">验收通过</span>'
+          : '<span class="st fail">与预期不符，需调查</span>')
+      : '<span class="st wait">待复检</span>';
+    return `<tr class="click" onclick="go(1,'${e.episode_id}')">
+      <td class="eid">${e.episode_id.slice(-3)}</td>
+      <td>${st(e.old_verdict)}</td>
+      <td>${st(e.v2_expected.verdict)}</td>
+      <td>${rc ? st(rc.new_verdict) : '<span class="st wait">待复检</span>'}</td>
+      <td>${decision}</td>
+      <td>${rc ? rc.disposition : '—'}</td>
+      <td style="font-size:12px">条款${(e.v2_expected.clauses || []).join('+') || '—'} · ${refl.in_critical_segment ? '关键段' : '非关键段'} ${refl.t_start}–${refl.t_end}s</td>
+      <td class="num" style="font-size:11.5px">${rc ? rc.run_id : '—'}</td>
+    </tr>`;
+  }).join('');
+  content.innerHTML = `
+    <h3>⑥ 重判验收 —— 原判、预期、实际复检逐例对照</h3>
+    <div class="desc">主管批准、发起复检、某条样本完成复检是三个不同事件。实际复检结果来自复检记录（recheck_records.json），<b>缺少记录时如实显示"待复检"，不以预期填充</b>。决策列给出每例的验收结论；点击任一行可返回第②步查看该样本的证据时间窗。</div>
+    <table class="vt">
+      <tr><th>样本</th><th>原判（V1 台账）</th><th>决议预期</th><th>实际复检</th><th>决策</th><th>处置</th><th>依据</th><th>运行标识</th></tr>
+      ${rows}
+      ${ctl ? `<tr class="click" onclick="go(1)">
+        <td class="eid">${ctl.episode_id.slice(-3)}</td>
+        <td><span class="st pass">${ctl.v1_verdict}</span></td>
+        <td>—</td>
+        <td><span class="st calc">规则对照计算：${ctl.v2_verdict}</span></td>
+        <td><span class="st calc">对照一致</span></td>
+        <td>保持原判（未命中反光条件）</td>
+        <td style="font-size:12px">变更边界对照：其他条件不变</td>
+        <td class="num" style="font-size:11.5px">—</td></tr>` : ''}
+    </table>
+    <div class="vt-note">对照样本 ${ctl ? ctl.episode_id : '—'} 未命中反光条件，新旧口径判定一致——规则变更只影响命中的模式。其结果为<b>规则对照计算</b>（现场由判定引擎重算），非实际复检记录。</div>`;
+}
+
+loadAll();
+</script>
+</body>
+</html>
