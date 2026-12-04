@@ -8,7 +8,7 @@
 ```
 用户浏览器
   ├─ Nexent 前端 :3000（智能体对话/知识库/技能管理）
-  └─ ops-platform 前端 :8080（智能体入口页，iframe 嵌 Nexent）
+  └─ ops-platform 前端 :8001（质检决策中心 / 进化质检台）
         │
 Nexent 后端五服务
   ├─ config :5010（管理API/SQL迁移）   ├─ runtime :5014（AgentOS执行）
@@ -18,17 +18,63 @@ Nexent 后端五服务
 基础设施：PostgreSQL :5434 │ Elasticsearch :9210 │ Redis :6379 │ MinIO :9010
         │
 ops-platform（MCP工具宿主）
-  ├─ FastAPI :8001（设备管理壳）
-  └─ FastMCP :8765（35个工具，含8个质检工具）
+  ├─ FastAPI :8001（工具服务与可视化宿主）
+  └─ FastMCP :8765（35个工具，含9个质检工具）
         │
-数据：/home/ma-user/work/embodied-qc/data/（15条episode、缺陷本体、质检台账）
+数据：/home/ma-user/work/embodied-qc/data/（30条episode、缺陷本体、质检台账、复检记录）
 模型：华为云 ModelArts API（DeepSeek-V4.1-Flash 主模型 + BGE-M3 嵌入）
 ```
 
-## 二、一键启动
+## 二、启动、完全重启与一键部署
+
+### 2.1 三种操作脚本（推荐顺序）
 
 ```bash
+# ① 日常启动（已部署环境）
 bash /home/ma-user/work/nexent-infra/scripts/start_all.sh
+
+# ② 修改代码后完全重启（重点：先彻底停、清残留、按需重建、再启动、端到端自检）
+bash /home/ma-user/work/nexent-infra/scripts/restart_all.sh --rebuild
+
+# ③ 全新环境一键部署（自动探测平台 + 装依赖 + 建 venv + 生成环境配置 + 初始化数据 + 构建 + 启动）
+bash /home/ma-user/work/nexent-infra/scripts/deploy_all.sh --mode auto
+```
+
+`restart_all.sh` 常用参数：
+
+| 参数 | 用途 |
+|---|---|
+| `--rebuild` | 重启前重建 ops-platform 前端（**改了前端代码必须带**） |
+| `--rebuild-all` | 同时重建 Nexent 前端与 ops 前端 |
+| `--app-only` | 只重启应用（Nexent 5 服务/前端/ops），保留 PG/ES/Redis/MinIO |
+| `--check` | 只做健康检查，不停止/启动 |
+| `--no-wait` | 只发出启动命令，不等待就绪 |
+
+`deploy_all.sh` 支持三种部署方式：
+
+| 模式 | 命令 | 适用环境 |
+|---|---|---|
+| 原生 native | `deploy_all.sh --mode native` | 无 Docker / 昇腾 NPU / 服务器直装（当前环境） |
+| Docker | `deploy_all.sh --mode docker` | 有 Docker + compose 的环境 |
+| 外部 Nexent | `deploy_all.sh --mode external --nexent-url http://IP:5013` | Nexent 已独立部署，只部署 ops-platform |
+
+首次部署时若 `nexent-infra/env/nexent.env` 不存在，会自动从 `nexent.env.example` 生成并随机化密钥；
+**模型 API Key 仍需在 Nexent 管理页面配置**。
+
+### 2.2 为什么"修改后打不开"？先分清两类问题
+
+1. **服务端没起来**：进程残留 / 端口占用 / 前端没重建。
+   → 用 `bash restart_all.sh --rebuild` 一条命令解决，它会校验每个端口真正释放并重新自检。
+2. **浏览器访问的是本机 `127.0.0.1`**：`http://127.0.0.1:3000` 指你正在使用的电脑，不是服务器。
+   如果通过 Trae/SSH 端口转发访问，**服务重启后转发隧道会失效**（浏览器显示"连接被重置"）。
+   → 在 Trae 端口面板重新连接 3000 / 8001，或重开 `ssh -L 3000:localhost:3000 -L 8001:localhost:8001 -p 2222 ma-user@<服务器>`。
+
+快速诊断命令：
+
+```bash
+bash /home/ma-user/work/nexent-infra/scripts/restart_all.sh --check   # 12 项服务 + 页面 + 登录 + Nexent 在线
+bash /home/ma-user/work/nexent-infra/scripts/stop_all.sh --force      # 彻底停止并校验端口释放
+ss -ltnp | grep -E ':(3000|8001|5013)'                                # 查看端口被谁占用
 ```
 
 输出 12 项服务健康检查（PG/ES/Redis/MinIO/Nexent×6/ops×2），全部 `[OK]` 即就绪。

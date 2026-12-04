@@ -5,3 +5,4 @@ node_modules/
 dist/
 *.log
 .env
+nexent-infra/env/nexent.env

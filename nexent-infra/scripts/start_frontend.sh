@@ -7,7 +7,7 @@ NEXENT_ROOT=/home/ma-user/work/nexent
 source "$BASE/env/nexent.env"
 mkdir -p "$LOG_DIR/web" /home/ma-user/work/nexent-data/project-config
 
-if curl -s http://localhost:3000 -o /dev/null 2>/dev/null; then
+if curl -sf http://localhost:3000 -o /dev/null 2>/dev/null; then
   echo "[frontend] already running on :3000"
   exit 0
 fi
@@ -32,7 +32,7 @@ setsid nohup node server.js >> "$LOG_DIR/web/frontend.log" 2>&1 &
 echo $! > "$BASE/services/frontend.pid"
 
 for i in $(seq 1 60); do
-  curl -s http://localhost:3000 -o /dev/null 2>/dev/null && break
+  curl -sf http://localhost:3000 -o /dev/null 2>/dev/null && break
   sleep 2
 done
-curl -s http://localhost:3000 -o /dev/null 2>/dev/null && echo "[frontend] OK on http://localhost:3000" || echo "[frontend] WARNING: not responding, check $LOG_DIR/web/frontend.log"
+curl -sf http://localhost:3000 -o /dev/null 2>/dev/null && echo "[frontend] OK on http://localhost:3000" || echo "[frontend] WARNING: not responding, check $LOG_DIR/web/frontend.log"
