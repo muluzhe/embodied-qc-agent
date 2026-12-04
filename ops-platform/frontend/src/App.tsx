@@ -71,6 +71,7 @@ import ServerManager from './pages/ServerManager';
 import ComputeManage from './pages/ComputeManage';
 import AnnotatePK from './pages/AnnotatePK';
 import EvolutionConsole from './pages/EvolutionConsole';
+import DemoCenter from './pages/DemoCenter';
 import { isAuthenticated, logout, isAdmin, getLevel, getDisplayName } from './api/auth';
 import { DeviceProvider } from './device/DeviceContext';
 
@@ -425,6 +426,7 @@ const AppShell: React.FC<AppShellProps> = ({ isDark, toggleTheme }) => {
               <Route path="/help" element={<PageWrapper><Help /></PageWrapper>} />
               <Route path="/servers" element={<PageWrapper><ServerManager /></PageWrapper>} />
               <Route path="/compute" element={<PageWrapper><ComputeManage /></PageWrapper>} />
+              <Route path="/qc-demo" element={<PageWrapper><DemoCenter /></PageWrapper>} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </div>
@@ -482,7 +484,6 @@ const App: React.FC = () => {
             <Route path="/login" element={<Login />} />
             {/* 独立功能页：不套平台框架，全屏直接使用 */}
             <Route path="/qc-evolution" element={isAuthenticated() ? <EvolutionConsole /> : <Navigate to="/login" replace />} />
-            <Route path="/qc-demo" element={<Navigate to="/qc-evolution" replace />} />
             <Route path="/*" element={
               isAuthenticated()
                 ? <ProtectedAppShell isDark={isDark} toggleTheme={toggleTheme} />
