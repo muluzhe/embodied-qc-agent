@@ -5,6 +5,37 @@
 > **展示站（GitHub Pages）**：https://muluzhe.github.io/embodied-qc-agent/ · 站点源码见 `site/`
 > **独立功能页**：`/qc-evolution`（左侧六步目录 + Nexent 原生对话）· 平台入口：`/qc-demo`
 
+## 项目组成与关系
+
+本项目不是从零新建平台，而是在团队既有的 **ops-platform** 基础上，接入华为 **ModelEngine Nexent** 作为智能体运行底座，形成可进化的质检决策智能体，并提供操作页面与展示页面两层入口。
+
+| 组成部分 | 定位 | 在本项目中的职责 |
+|---|---|---|
+| **ops-platform（已有平台基础）** | 团队既有平台（React 前端 + FastAPI 后端 + FastMCP） | 提供登录、导航与页面壳；承载入口页 `/qc-demo` 和独立操作页 `/qc-evolution`；后端代理 Nexent 对话接口；托管 9 个质检 MCP 工具 |
+| **Nexent 平台** | 华为 ModelEngine Nexent v2.9.0，智能体运行底座 | 智能体创建与编排、模型管理（DeepSeek-V4.1-Flash + BGE-M3）、知识库 RAG、MCP 工具注册、Skill 管理、AgentOS 运行时与原生对话 |
+| **进化智能体** | 业务核心：示教数据质检决策助手（agent_id=3） | 调用 9 个质检 MCP 工具，检索规范条款，执行“判定→评审→决策→生效→复检”闭环；缺陷本体 4→5 种、规则 V1→V2 全程留痕 |
+| **操作页面** | `/qc-evolution` 独立全屏页（进化质检台） | 面向质检员/主管：左侧六步目录 + 第 7 项 Nexent 原生对话；真实调用智能体，不套平台框架 |
+| **展示页面** | GitHub Pages 静态展示站（`site/` 源码，`docs/` 构建产物） | 面向外部访客：项目介绍、架构、流程与截图展示；只读、免部署、不执行真实质检 |
+
+```text
+展示页面（GitHub Pages 静态站）
+        │ 了解项目 / 查看演示
+        ▼
+ops-platform（已有平台基础：前端 + FastAPI + FastMCP）
+  ├─ /qc-demo        平台内入口页（简介 + 「进入进化质检台」按钮）
+  ├─ /qc-evolution   独立操作页（六步目录 + Nexent 原生对话）
+  └─ 9 个质检 MCP 工具 ──注册──┐
+                                ▼
+Nexent 平台（华为 ModelEngine Nexent v2.9.0）
+  ├─ AgentOS 运行时 / 模型管理 / 知识库 / RAG / Skill
+  └─ 进化智能体「示教数据质检决策助手」（agent_id=3）
+        │
+        ▼
+业务闭环：质检判定 → 评审 → 人工决策 → 规则生效 → 重判验收
+```
+
+> 一句话：**ops-platform 提供平台基础与工具服务，Nexent 提供智能体运行底座，进化智能体是业务核心，操作页面是质检工作台，展示页面是对外项目橱窗。**
+
 ## 场景与核心能力
 
 人形机器人遥操作示教（Teleoperation）是具身智能数据采集的核心环节。本项目在 Nexent 平台上构建质检决策智能体：
