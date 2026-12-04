@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Button,
@@ -216,7 +216,7 @@ export default function EvolutionConsole() {
   const stepBadge = ['3 条证据', '2 个时间窗', '3 份意见', '王工已批准', 'REV-2026-001', '2/3 已复检', 'LIVE'];
 
   return (
-    <div style={{ display: 'flex', gap: 0, minHeight: 'calc(100vh - 150px)', background: bg, margin: 0, borderRadius: 8, overflow: 'hidden' }}>
+    <div style={{ display: 'flex', gap: 0, minHeight: '100vh', background: bg, margin: 0, borderRadius: 8, overflow: 'hidden' }}>
       <style>{`
         .evc-aside { width: 272px; flex: 0 0 272px; border-right: 1px solid ${border}; background: ${cardBg}; padding: 16px 12px; display:flex; flex-direction:column; }
         .evc-step { display:flex; gap:10px; padding:10px 10px; border-radius:9px; cursor:pointer; position:relative; border:1px solid transparent; transition:all .18s; }
@@ -319,7 +319,7 @@ export default function EvolutionConsole() {
                   <span style={{ fontSize: 12.5, fontWeight: step === 6 ? 700 : 500 }}>Nexent 智能体对话</span>
                   <span style={{ marginLeft: 'auto', fontSize: 9.5, color: step === 6 ? CYAN : sub }} className="evc-mono">LIVE</span>
                 </div>
-                <div style={{ fontSize: 10.5, color: sub, marginTop: 2 }}>嵌入真实对话 · Agent #3</div>
+                <div style={{ fontSize: 10.5, color: sub, marginTop: 2 }}>原生对话 · 无需 Nexent 控制台</div>
               </div>
             </div>
           </div>
@@ -438,27 +438,54 @@ export default function EvolutionConsole() {
   );
 }
 
-/* ============================== Nexent 智能体对话（嵌入） ============================== */
+/* ============================== Nexent 智能体对话（原生，无需进入 Nexent 控制台） ============================== */
 
 function StepChat({ runtime }: any) {
-  const [reloadKey, setReloadKey] = useState(0);
-  const [copied, setCopied] = useState('');
-  const host = window.location.hostname || 'localhost';
-  const chatUrl = `http://${host}:3000/zh/newchat?agent_id=3`;
+  const [messages, setMessages] = useState<{ role: 'user' | 'assistant'; text: string; meta?: string }[]>([
+    {
+      role: 'assistant',
+      text: '你好，我是运行在华为 ModelEngine Nexent 上的「示教数据质检决策助手」。\n\n你可以直接输入 Episode 编号或点击下方常用指令：\n· 质检判定（如 EP-011）\n· 发起提案评审会议（PROP-2026-001）\n· 提交主管决议\n· 按验收断言重判 EP-011 / EP-013',
+      meta: 'Agent #3 · 已就绪',
+    },
+  ]);
+  const [input, setInput] = useState('');
+  const [sending, setSending] = useState(false);
+  const endRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [messages, sending]);
+
   const prompts = [
     '请对 EP-011 进行质检判定，并用知识库检索条款3.3的规范原文确认阈值',
     '针对提案 PROP-2026-001，发起评审会议并给我分歧地图',
     '我是质检主管王工，确认将提案 PROP-2026-001 并入缺陷本体',
     '按决议验收断言，重判 EP-011 和 EP-013',
   ];
-  const copyPrompt = async (t: string) => {
+
+  const send = async (text?: string) => {
+    const q = (text ?? input).trim();
+    if (!q || sending) return;
+    setInput('');
+    setMessages((prev) => [...prev, { role: 'user', text: q }]);
+    setSending(true);
+    const started = Date.now();
     try {
-      await navigator.clipboard.writeText(t);
-      setCopied(t);
-      message.success('指令已复制，可粘贴到右侧对话中');
-      window.setTimeout(() => setCopied(''), 2000);
-    } catch { message.warning('复制失败，请手动选择文字'); }
+      const r = await client.post('/qc/chat', { query: q }, { timeout: 900000 });
+      const d = r.data || {};
+      setMessages((prev) => [...prev, {
+        role: 'assistant',
+        text: d.answer || '（智能体未返回内容）',
+        meta: `${d.steps || 0} 个推理步骤 · ${((Date.now() - started) / 1000).toFixed(1)}s · Agent #${d.agent_id ?? 3}`,
+      }]);
+    } catch (e: any) {
+      const detail = e?.response?.data?.detail || e?.message || '调用失败';
+      setMessages((prev) => [...prev, { role: 'assistant', text: `⚠ 智能体调用失败：${detail}\n\n请检查 Nexent 服务状态（可在左侧看到在线状态），或稍后重试。`, meta: 'ERROR' }]);
+    } finally {
+      setSending(false);
+    }
   };
+
   return (
     <div className="evc-card" style={{ padding: 0, overflow: 'hidden' }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, padding: '11px 15px', borderBottom: '1px solid #eee' }}>
@@ -466,31 +493,70 @@ function StepChat({ runtime }: any) {
         <span style={{ fontSize: 13, fontWeight: 700 }}>Nexent · 示教数据质检决策助手</span>
         <TagBox color={CYAN}>Agent #{runtime?.nexent?.agent_id ?? 3}</TagBox>
         <TagBox color={EMERALD}>{runtime?.nexent?.online ? '运行中' : '状态待检测'}</TagBox>
-        <span style={{ fontSize: 11, color: '#94a3b8' }}>模型 {runtime?.nexent?.model || 'DeepSeek-V4.1-Flash'} · 工具 {runtime?.nexent?.tool_count ?? 9} 个</span>
+        <span style={{ fontSize: 11, color: '#94a3b8' }}>模型 {runtime?.nexent?.model || 'DeepSeek-V4.1-Flash'} · MCP 工具 {runtime?.nexent?.tool_count ?? 9} 个</span>
         <span style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
-          <Button size="small" icon={<ReloadOutlined />} onClick={() => setReloadKey((k) => k + 1)}>刷新对话</Button>
-          <Button size="small" type="primary" icon={<ExportOutlined />} onClick={() => window.open(chatUrl, '_blank')}>新窗口打开</Button>
+          <Button size="small" onClick={() => setMessages((prev) => prev.slice(0, 1))}>清空对话</Button>
+          <Button size="small" type="primary" icon={<ExportOutlined />} onClick={() => window.open(`http://${window.location.hostname}:3000/zh/newchat?agent_id=3`, '_blank')}>
+            Nexent 控制台
+          </Button>
         </span>
       </div>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, padding: '9px 15px', borderBottom: `1px solid #f0f0f0`, background: 'rgba(8,145,178,.03)' }}>
-        <span style={{ fontSize: 11, color: '#64748b', lineHeight: '24px' }}>常用指令（点击复制）：</span>
+
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, padding: '9px 15px', borderBottom: '1px solid #f0f0f0', background: 'rgba(8,145,178,.03)' }}>
+        <span style={{ fontSize: 11, color: '#64748b', lineHeight: '24px' }}>常用指令：</span>
         {prompts.map((t, i) => (
-          <button key={i} onClick={() => copyPrompt(t)} title={t}
-            style={{ border: `1px solid ${copied === t ? 'rgba(5,150,105,.5)' : 'rgba(8,145,178,.25)'}`, background: copied === t ? 'rgba(5,150,105,.08)' : '#fff', color: copied === t ? EMERALD : CYAN, borderRadius: 12, padding: '2px 10px', fontSize: 11, cursor: 'pointer' }}>
-            {copied === t ? '已复制' : `指令 ${i + 1}：${t.slice(0, 18)}…`}
+          <button key={i} onClick={() => setInput(t)} title={t}
+            style={{ border: '1px solid rgba(8,145,178,.25)', background: '#fff', color: CYAN, borderRadius: 12, padding: '2px 10px', fontSize: 11, cursor: 'pointer' }}>
+            指令 {i + 1}
           </button>
         ))}
+        <span style={{ fontSize: 10.5, color: '#94a3b8', lineHeight: '24px' }}>（点击填入输入框，可再编辑）</span>
       </div>
-      <iframe
-        key={reloadKey}
-        src={chatUrl}
-        title="Nexent 示教数据质检决策助手"
-        allow="clipboard-write"
-        style={{ width: '100%', height: 'calc(100vh - 330px)', minHeight: 620, border: 'none', display: 'block', background: '#fff' }}
-      />
-      <div style={{ padding: '8px 15px', fontSize: 11, color: '#64748b', borderTop: '1px solid #f0f0f0', lineHeight: 1.8 }}>
-        首次使用请在对话页内登录 Nexent（admin@opshub.cn / 123456）。若此处空白，请确认 3000 端口已映射到本机，
-        或点击右上角「新窗口打开」。对话由 Nexent 实时运行，判定会调用 ops-platform 的 MCP 质检工具。
+
+      <div style={{ height: 'calc(100vh - 430px)', minHeight: 480, overflowY: 'auto', padding: '14px 16px', background: '#fafbfc' }}>
+        {messages.map((m, i) => (
+          <div key={i} style={{ display: 'flex', justifyContent: m.role === 'user' ? 'flex-end' : 'flex-start', marginBottom: 12 }}>
+            <div style={{ maxWidth: m.role === 'user' ? '72%' : '88%', padding: '10px 14px', borderRadius: m.role === 'user' ? '12px 12px 2px 12px' : '2px 12px 12px 12px', background: m.role === 'user' ? 'linear-gradient(135deg,#0891b2,#0e7490)' : '#fff', color: m.role === 'user' ? '#fff' : '#1f2937', border: m.role === 'user' ? 'none' : '1px solid #e5e7eb', boxShadow: '0 1px 2px rgba(0,0,0,.03)' }}>
+              {m.role === 'assistant' && <div style={{ fontSize: 10.5, color: CYAN, fontWeight: 700, marginBottom: 4 }}>NEXENT AGENT</div>}
+              <div style={{ fontSize: 12.5, lineHeight: 1.85, whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontFamily: m.role === 'assistant' ? 'inherit' : 'inherit' }}>{m.text}</div>
+              {m.meta && <div style={{ marginTop: 6, fontSize: 10, color: m.role === 'user' ? 'rgba(255,255,255,.65)' : '#94a3b8', textAlign: 'right' }}>{m.meta}</div>}
+            </div>
+          </div>
+        ))}
+        {sending && (
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', color: '#64748b', fontSize: 12, padding: '4px 2px' }}>
+            <SyncOutlined spin style={{ color: CYAN }} /> 智能体正在调用工具并推理（通常 20–60 秒）…
+          </div>
+        )}
+        <div ref={endRef} />
+      </div>
+
+      <div style={{ padding: '10px 14px', borderTop: '1px solid #eee', background: '#fff' }}>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end' }}>
+          <textarea
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
+            placeholder="输入质检指令，例如：请对 EP-013 进行质检判定（Enter 发送，Shift+Enter 换行）"
+            rows={2}
+            style={{ flex: 1, resize: 'none', border: '1px solid #d9d9d9', borderRadius: 8, padding: '8px 12px', fontSize: 13, lineHeight: 1.7, outline: 'none', fontFamily: 'inherit' }}
+          />
+          <Button type="primary" size="large" loading={sending} onClick={() => send()} style={{ height: 56, minWidth: 92 }}>
+            {sending ? '推理中' : '发送'}
+          </Button>
+        </div>
+        <div style={{ marginTop: 8, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px,1fr))', gap: 8 }}>
+          {[
+            { t: '自动执行', d: '指标重算、条款检索、判定报告、评审意见生成、复检比对' },
+            { t: '人工确认', d: '提交质检任务、规则变更批准、发起复检、最终验收' },
+            { t: '规则演进', d: '仅在出现候选缺陷时进入提案流程，不是每条数据都要开会' },
+          ].map((x) => (
+            <div key={x.t} style={{ border: '1px solid #eef2f5', borderRadius: 7, padding: '6px 10px', background: '#fafbfc' }}>
+              <span style={{ fontSize: 10.5, fontWeight: 700, color: CYAN }}>{x.t}</span>
+              <div style={{ fontSize: 10.5, color: '#64748b', lineHeight: 1.6, marginTop: 2 }}>{x.d}</div>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );

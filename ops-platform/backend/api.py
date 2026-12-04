@@ -5156,6 +5156,71 @@ async def qc_demo_offline_page():
     return JSONResponse({"error": "demo-offline.html not found"}, status_code=404)
 
 
+@app.post("/api/qc/chat")
+async def qc_chat(payload: dict = Body(...)):
+    """原生对话接口：直接调用 Nexent Agent，无需进入 Nexent 控制台。
+
+    前端进化质检台的内嵌对话使用此接口；后端负责登录 Nexent 网关并转发 SSE，
+    解析 final_answer 后返回完整答复。Agent 仍在 Nexent 上运行，工具仍走 MCP。
+    """
+    import time as _time
+    import httpx
+
+    query = str(payload.get("query", "")).strip()
+    if not query:
+        raise HTTPException(status_code=400, detail="query 不能为空")
+    agent_id = int(payload.get("agent_id", 3))
+    model_id = int(payload.get("model_id", 4))
+    gateway = os.environ.get("NEXENT_GATEWAY_URL", "http://localhost:5013").rstrip("/")
+    email = os.environ.get("NEXENT_CHAT_EMAIL", "admin@opshub.cn")
+    password = os.environ.get("NEXENT_CHAT_PASSWORD", "123456")
+    started = _time.time()
+
+    try:
+        with httpx.Client(timeout=httpx.Timeout(30.0, connect=10.0)) as c:
+            lr = c.post(f"{gateway}/api/user/signin", json={"email": email, "password": password})
+            lr.raise_for_status()
+            ld = lr.json()
+            token = ((ld.get("data") or {}).get("session") or {}).get("access_token") or ld.get("access_token")
+            if not token:
+                raise RuntimeError("Nexent 登录失败：未获取到 access_token")
+
+        answer = None
+        conversation = None
+        steps = 0
+        headers = {"Authorization": f"Bearer {token}", "Accept": "text/event-stream",
+                   "Content-Type": "application/json"}
+        with httpx.Client(timeout=httpx.Timeout(900.0, connect=30.0)) as c:
+            with c.stream("POST", f"{gateway}/api/agent/run", headers=headers,
+                          json={"agent_id": agent_id, "query": query, "model_id": model_id}) as r:
+                if r.status_code >= 400:
+                    raise RuntimeError(f"Nexent Agent 调用失败 HTTP {r.status_code}")
+                for line in r.iter_lines():
+                    if not line or not line.startswith("data:"):
+                        continue
+                    raw = line[5:].strip()
+                    if not raw:
+                        continue
+                    try:
+                        ev = json.loads(raw)
+                    except Exception:
+                        continue
+                    etype = ev.get("type")
+                    if etype == "conversation_created":
+                        conversation = ev.get("content")
+                    elif etype == "step_count":
+                        steps += 1
+                    elif etype == "final_answer":
+                        answer = ev.get("accepted_answer") or ev.get("content") or answer
+        if not answer:
+            raise RuntimeError("Nexent Agent 未返回最终答复（请查看 agent 日志）")
+        return {"ok": True, "answer": answer, "conversation": conversation,
+                "steps": steps, "elapsed_ms": int((_time.time() - started) * 1000),
+                "agent_id": agent_id, "model_id": model_id}
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Nexent 智能体调用失败: {exc}")
+
+
 @app.get("/api/qc/runtime")
 async def qc_runtime():
     """进化质检台运行状态：Nexent 智能体底座 + ops-platform 数据源。
